@@ -42,7 +42,7 @@ langgraph==1.2.24
 jpype1==1.7.1
 
 # --- Cloud / data-source tools ---
-boto3==1.44.11
+boto3==1.44.17
 snowflake-connector-python==4.8.0
 ddgs==9.16.0
 
