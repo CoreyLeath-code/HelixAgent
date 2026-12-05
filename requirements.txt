@@ -35,7 +35,7 @@ isort==9.0.2
 pytest==9.2.0
 pytest-cov==5.0.0
 coverage==7.16.1
-httpx==0.28.1
+httpx==0.29.0
 
 # --- Agent orchestration ---
 langgraph==1.2.24
