@@ -47,5 +47,4 @@ snowflake-connector-python==4.8.0
 ddgs==9.16.0
 
 # --- Documentation ---
-mkdocs==1.5.3
-mkdocs-material==9.5.15
+-r requirements-docs.txt
