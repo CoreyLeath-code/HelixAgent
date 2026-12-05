@@ -1,0 +1,4 @@
+# Shared documentation dependencies for local, development and Pages builds.
+# GHSA-xvg9-69gf-fjrf: Material 9.7.7 fixes search suggestion DOM XSS.
+mkdocs==1.6.1
+mkdocs-material==9.7.7
