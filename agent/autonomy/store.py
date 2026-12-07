@@ -8,6 +8,7 @@ import threading
 from pathlib import Path
 
 from agent.autonomy.models import AgentRun, RunStatus
+from agent.autonomy.ownership import ExecutionOwnership
 
 SCHEMA_VERSION = 1
 
@@ -20,11 +21,25 @@ class IdempotencyConflict(ValueError):
     pass
 
 
+class BacklogFull(RuntimeError):
+    pass
+
+
 class SQLiteRunStore:
-    def __init__(self, path: str | Path | None = None) -> None:
+    def __init__(
+        self, path: str | Path | None = None, *, max_backlog: int | None = None,
+    ) -> None:
         self.path = str(path or os.getenv("HELIXAGENT_RUN_DB", "data/helixagent_runs.db"))
         if self.path != ":memory:":
+            self.path = str(Path(self.path).resolve())
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        self.max_backlog = (
+            int(os.getenv("HELIXAGENT_MAX_BACKLOG", "128"))
+            if max_backlog is None else max_backlog
+        )
+        if not 1 <= self.max_backlog <= 10000:
+            raise ValueError("Invalid durable backlog capacity")
+        self.ownership = ExecutionOwnership(self.path)
         self._lock = threading.RLock()
         self._connection = sqlite3.connect(self.path, check_same_thread=False)
         try:
@@ -79,6 +94,15 @@ class SQLiteRunStore:
         self.close()
 
     def _enqueue(self, run_id: str) -> None:
+        # Called inside a writer transaction, so the count and insert are atomic.
+        exists = self._connection.execute(
+            "SELECT 1 FROM run_dispatch WHERE run_id = ?", (run_id,)
+        ).fetchone()
+        if exists:
+            return
+        count = self._connection.execute("SELECT COUNT(*) FROM run_dispatch").fetchone()[0]
+        if count >= self.max_backlog:
+            raise BacklogFull("Durable dispatch capacity exhausted")
         self._connection.execute(
             "INSERT OR IGNORE INTO run_dispatch(run_id) VALUES (?)", (run_id,)
         )

@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 
 from agent.autonomy.models import AgentRun
 from agent.autonomy.runtime import AutonomousRuntime
-from agent.autonomy.store import IdempotencyConflict, RunNotFoundError
+from agent.autonomy.store import BacklogFull, IdempotencyConflict, RunNotFoundError
 from agent.version import get_version
 from api.admission import Admission, BodyLimitMiddleware
 from api.dispatch import DispatchWorker
@@ -153,6 +153,10 @@ def create_run(
         )
     except IdempotencyConflict as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except BacklogFull as exc:
+        raise HTTPException(
+            status_code=503, detail=str(exc), headers={"Retry-After": "1"},
+        ) from exc
 
 
 @app.get(
@@ -193,6 +197,10 @@ def decide_approval(
             lambda: runtime.approve(run_id, task_id, payload.approved, enqueue=True),
             execute=payload.approved,
         )
+    except BacklogFull as exc:
+        raise HTTPException(
+            status_code=503, detail=str(exc), headers={"Retry-After": "1"},
+        ) from exc
     except (RunNotFoundError, KeyError) as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
