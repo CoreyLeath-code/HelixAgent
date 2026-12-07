@@ -11,8 +11,8 @@ requests, budgets, and a terminal status.
 3. The tool registry validates the selected capability and its risk level.
 4. Write or destructive tools pause for explicit approval.
 5. Tool output becomes a persisted observation.
-6. Failed tools retry within the task policy, then fail safely.
-7. The runtime checkpoints after every state transition and can resume by run ID.
+6. Read-only tools may retry within the task policy; side-effecting tools fail without automatic retry.
+7. The runtime checkpoints dispatch intent before execution; pending runs can resume, while interrupted running checkpoints fail closed.
 8. Successful observations are synthesized into the final result.
 
 The default planner is deterministic so local development and tests do not require model
@@ -66,6 +66,8 @@ Content-Type: application/json
 - Add a provider-specific structured-output planner and critic behind the existing protocol.
 - Move execution to a durable worker queue for multi-process deployments.
 - Add PostgreSQL or Redis persistence for horizontally scaled workers.
-- Add authenticated run ownership and authorization checks.
+- Extend protected shared-role authentication to per-user run ownership.
 - Add signed artifact storage and retention policies.
 - Expand the evaluation suite with prompt-injection, recovery, and side-effect scenarios.
+
+See [production-readiness roadmap](PRODUCTION_READINESS.md) for protected mode and operator reconciliation.

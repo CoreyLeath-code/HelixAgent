@@ -8,6 +8,11 @@ on:
     paths:
       - ".github/workflows/release.yml"
       - "CHANGELOG.md"
+      - "pyproject.toml"
+      - "api/**"
+      - "agent/**"
+      - "Dockerfile"
+      - "tests/**"
       - "docs/RELEASING.md"
 
 permissions:
@@ -60,7 +65,7 @@ jobs:
       - name: Build container and verify optional C++ interop
         run: |
           docker build --pull -t helixagent-release:${{ github.sha }} .
-          docker run --rm helixagent-release:${{ github.sha }} python - <<'PY'
+          docker run --rm -i helixagent-release:${{ github.sha }} python - <<'PY'
           from agent.agent_core import (
               cosine_similarity_cpp,
               cpp_backend_available,

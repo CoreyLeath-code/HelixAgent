@@ -37,6 +37,15 @@ HelixAgent is a durable Python agent runtime built around a bounded plan/execute
 
 The runtime can also mirror **allowlisted lifecycle metadata** to Amazon Data Firehose for buffered delivery into a private Amazon S3 event lake. This export is disabled by default and is deliberately separate from SQLite: SQLite remains the source of truth for resumability, while Firehose/S3 is an optional audit and analytics mirror.
 
+## Production-readiness roadmap
+
+The v1.2.0 candidate focuses on protected single-tenant API access, durable
+dispatch intent, fail-closed interruption recovery, non-retryable side effects,
+and separate checkpoint readiness. See the
+[roadmap and deployment boundaries](docs/PRODUCTION_READINESS.md).
+Local mode is for trusted development only. Run one API process against the
+SQLite database; the included Helm examples are not a validated HA deployment.
+
 ## Reviewer map
 
 | Engineering claim | Where to verify it |
