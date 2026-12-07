@@ -1,0 +1,337 @@
+{
+  "schema": 1,
+  "version": "v1.2.0",
+  "reviewed_commit": "66d919a11107969d105b32744a04573e7f0de100",
+  "source_artifact": 16088667292,
+  "findings": [
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-76642",
+      "package": "libblkid1",
+      "installed_version": "2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-78408",
+      "package": "libblkid1",
+      "installed_version": "2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-78409",
+      "package": "libblkid1",
+      "installed_version": "2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-78410",
+      "package": "libblkid1",
+      "installed_version": "2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-76642",
+      "package": "liblastlog2-2",
+      "installed_version": "2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-78408",
+      "package": "liblastlog2-2",
+      "installed_version": "2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-78409",
+      "package": "liblastlog2-2",
+      "installed_version": "2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-78410",
+      "package": "liblastlog2-2",
+      "installed_version": "2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-76642",
+      "package": "libmount1",
+      "installed_version": "2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-78408",
+      "package": "libmount1",
+      "installed_version": "2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-78409",
+      "package": "libmount1",
+      "installed_version": "2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-78410",
+      "package": "libmount1",
+      "installed_version": "2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-76642",
+      "package": "libsmartcols1",
+      "installed_version": "2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-78408",
+      "package": "libsmartcols1",
+      "installed_version": "2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-78409",
+      "package": "libsmartcols1",
+      "installed_version": "2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-78410",
+      "package": "libsmartcols1",
+      "installed_version": "2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-76642",
+      "package": "libuuid1",
+      "installed_version": "2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-78408",
+      "package": "libuuid1",
+      "installed_version": "2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-78409",
+      "package": "libuuid1",
+      "installed_version": "2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-78410",
+      "package": "libuuid1",
+      "installed_version": "2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-76642",
+      "package": "mount",
+      "installed_version": "2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-78408",
+      "package": "mount",
+      "installed_version": "2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-78409",
+      "package": "mount",
+      "installed_version": "2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-78410",
+      "package": "mount",
+      "installed_version": "2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-76642",
+      "package": "util-linux",
+      "installed_version": "2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-78408",
+      "package": "util-linux",
+      "installed_version": "2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-78409",
+      "package": "util-linux",
+      "installed_version": "2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-78410",
+      "package": "util-linux",
+      "installed_version": "2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-76642",
+      "package": "bsdutils",
+      "installed_version": "1:2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-78408",
+      "package": "bsdutils",
+      "installed_version": "1:2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-78409",
+      "package": "bsdutils",
+      "installed_version": "1:2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-78410",
+      "package": "bsdutils",
+      "installed_version": "1:2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-76642",
+      "package": "login",
+      "installed_version": "1:4.16.0-2+really2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-78408",
+      "package": "login",
+      "installed_version": "1:4.16.0-2+really2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-78409",
+      "package": "login",
+      "installed_version": "1:4.16.0-2+really2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-78410",
+      "package": "login",
+      "installed_version": "1:4.16.0-2+really2.41.5-0+deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-54369",
+      "package": "libacl1",
+      "installed_version": "2.3.2-2+b1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2025-69720",
+      "package": "libncursesw6",
+      "installed_version": "6.5+20250216-2"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2025-69720",
+      "package": "libtinfo6",
+      "installed_version": "6.5+20250216-2"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2025-69720",
+      "package": "ncurses-base",
+      "installed_version": "6.5+20250216-2"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2025-69720",
+      "package": "ncurses-bin",
+      "installed_version": "6.5+20250216-2"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-119373",
+      "package": "libsqlite3-0",
+      "installed_version": "3.46.1-7+deb13u2"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-119374",
+      "package": "libsqlite3-0",
+      "installed_version": "3.46.1-7+deb13u2"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-119379",
+      "package": "libsqlite3-0",
+      "installed_version": "3.46.1-7+deb13u2"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-16742",
+      "package": "libsystemd0",
+      "installed_version": "257.13-1~deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-16742",
+      "package": "libudev1",
+      "installed_version": "257.13-1~deb13u1"
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-9538",
+      "package": "perl-base",
+      "installed_version": "5.40.1-6+deb13u1"
+    }
+  ]
+}

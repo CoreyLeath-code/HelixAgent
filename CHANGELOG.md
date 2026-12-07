@@ -27,6 +27,7 @@ The project follows Semantic Versioning and the Keep a Changelog format.
 - Minimal API image, enforced critical/fixable-high image vulnerability policy, source and image SBOMs, and digest-verified promotion of the scanned image.
 - Concurrent HTTP workload, forced container restart verification and operational runbook.
 - Refuse existing release/image versions before promotion; derive image smoke-test version from package metadata.
+- Version-specific residual high finding comparison and evidence-bound release preparation.
 
 ### Changed
 

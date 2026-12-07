@@ -248,7 +248,7 @@ provenance attestation or registry-enforced tag immutability is claimed.
 If GHCR promotion succeeds but GitHub release fails, reconcile the recorded
 digest; do not blindly rebuild or overwrite a published version.
 
-## Phase 7: operational resilience (candidate, awaiting CI)
+## Phase 7: operational resilience (merged in PR #137; all six PR workflows passed)
 
 - Closed-loop authenticated HTTP workload at 1/4/8 concurrency, 32 runs each,
   with completion latency percentiles, throughput and overload counts.
@@ -259,6 +259,14 @@ digest; do not blindly rebuild or overwrite a published version.
   reproducibility and limitations.
 - Address PR #136 review: derive smoke version from package metadata and refuse
   existing GitHub releases or GHCR manifests before promoting an image.
+
+## Phase 8: release preparation (candidate, awaiting CI and maintainer approval)
+
+[Release preparation evidence](RELEASE_PREPARATION.md) records actual main/PR
+test, benchmark and vulnerability results. The release gate now additionally
+compares exact high-severity residual finding identities against the
+version-specific reviewed baseline; new/changed findings block promotion.
+Approval and publication remain pending.
 
 ## Remaining release increments
 

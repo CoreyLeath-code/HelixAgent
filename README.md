@@ -54,7 +54,7 @@ and [deployment runbook](docs/KUBERNETES_REFERENCE.md). The legacy `helm/` and
 `infra/helm/agentic-ai-assistant/` examples are unsupported; no HA claim. Phase 6 adds a minimal API image,
 image vulnerability policy, image SBOM and build-once digest-verified promotion.
 Phase 7 adds [HTTP workload and restart evidence](docs/OPERATIONS.md), with proposed
-operational objectives and explicit performance boundaries.
+operational objectives and explicit performance boundaries. See [v1.2.0 release preparation](docs/RELEASE_PREPARATION.md) for measured results, residual risk and pending publication checks.
 
 ## Reviewer map
 
