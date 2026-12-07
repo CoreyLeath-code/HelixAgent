@@ -84,3 +84,5 @@ The historical manual rebuild workflow is retired. If publication is partial,
 inspect the tag workflow and registry before retrying; never replace the tag or
 rebuild a release silently. Source and image SBOMs and full image findings are
 attached. The API image excludes the dashboard, training and development stack.
+
+Before image promotion, verify that neither the GitHub release nor the GHCR tag exists. Registry errors other than explicit manifest/name-not-found fail closed. Partial publication requires manual reconciliation. This is a workflow guard, not a registry-enforced immutability guarantee; restrict package writers. Review the HTTP resilience artifact and the actual image-policy findings before tagging.

@@ -223,7 +223,7 @@ TLS termination and policy-capable networking are deployment prerequisites,
 not implemented or verified by kind. No real cloud deployment, HA or external
 network isolation claim. The historical Helm examples are unsupported.
 
-## Phase 6: image and supply-chain security (candidate, awaiting CI)
+## Phase 6: image and supply-chain security (merged in PR #136; all six PR workflows passed)
 
 - Minimal API-specific requirements, explicit runtime source copies, updated
   OS packages, removed build/package installers and no bundled local data.
@@ -248,11 +248,24 @@ provenance attestation or registry-enforced tag immutability is claimed.
 If GHCR promotion succeeds but GitHub release fails, reconcile the recorded
 digest; do not blindly rebuild or overwrite a published version.
 
+## Phase 7: operational resilience (candidate, awaiting CI)
+
+- Closed-loop authenticated HTTP workload at 1/4/8 concurrency, 32 runs each,
+  with completion latency percentiles, throughput and overload counts.
+- Disposable container resource caps, forced kill/restart and checkpoint/replay
+  verification. Functional CI gate requires successful completion; performance
+  values are observed evidence, not guaranteed service levels.
+- [Operations runbook](OPERATIONS.md) describes proposed SLOs, incident response,
+  reproducibility and limitations.
+- Address PR #136 review: derive smoke version from package metadata and refuse
+  existing GitHub releases or GHCR manifests before promoting an image.
+
 ## Remaining release increments
 
 - [ ] Distributed leases and external fencing (future architecture; not required
       for the single-host reference deployment).
-- [ ] Phase 7: reproducible concurrency/fault benchmarks, SLOs and operations runbooks.
+- [ ] Phase 8: inspect final main-branch evidence, review residual vulnerabilities,
+      obtain release approval, tag and verify publication.
 
 No production deployment, distributed exactly-once guarantee, real cloud
 validation or performance claim is made by this roadmap. Local Compose binds

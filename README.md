@@ -53,6 +53,8 @@ SQLite database. Phase 5 adds a dedicated [Kubernetes reference chart](deploy/he
 and [deployment runbook](docs/KUBERNETES_REFERENCE.md). The legacy `helm/` and
 `infra/helm/agentic-ai-assistant/` examples are unsupported; no HA claim. Phase 6 adds a minimal API image,
 image vulnerability policy, image SBOM and build-once digest-verified promotion.
+Phase 7 adds [HTTP workload and restart evidence](docs/OPERATIONS.md), with proposed
+operational objectives and explicit performance boundaries.
 
 ## Reviewer map
 
