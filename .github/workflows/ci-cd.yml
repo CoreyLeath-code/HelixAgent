@@ -129,10 +129,54 @@ jobs:
           echo "HelixAgent container did not become healthy in time."
           exit 1
 
+  kubernetes:
+    name: Kubernetes Persistent Deployment Smoke Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.17.3
+      - name: Validate chart contract
+        run: |
+          helm lint deploy/helm/helixagent
+          helm template smoke deploy/helm/helixagent > rendered-helixagent.yaml
+          if helm template smoke deploy/helm/helixagent --set replicaCount=2; then
+            echo "Unsafe replica override accepted"; exit 1
+          fi
+          if helm template smoke deploy/helm/helixagent --set image.tag=latest; then
+            echo "Mutable image accepted"; exit 1
+          fi
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: helixagent-ci
+          version: v0.27.0
+      - name: Build and load exact candidate image
+        run: |
+          docker build --pull -t helixagent-ci:${{ github.sha }} .
+          kind load docker-image helixagent-ci:${{ github.sha }} --name helixagent-ci
+      - name: Install, upgrade and rollback on disposable cluster
+        run: bash scripts/kubernetes_smoke.sh "${{ github.sha }}"
+      - name: Collect sanitized deployment evidence
+        if: always()
+        run: |
+          kubectl -n helixagent-ci get deployments,pods,pvc,services,networkpolicies -o yaml > cluster-evidence.yaml || true
+          kubectl -n helixagent-ci get events --sort-by=.lastTimestamp > cluster-events.txt || true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: kubernetes-deployment-evidence
+          path: |
+            rendered-helixagent.yaml
+            cluster-evidence.yaml
+            cluster-events.txt
+          if-no-files-found: warn
+
   release-readiness:
     name: Release Readiness Contract
     if: always()
-    needs: [quality-and-test, streamlit-demo, container]
+    needs: [quality-and-test, streamlit-demo, container, kubernetes]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -141,6 +185,7 @@ jobs:
           QUALITY_RESULT: ${{ needs.quality-and-test.result }}
           STREAMLIT_RESULT: ${{ needs.streamlit-demo.result }}
           CONTAINER_RESULT: ${{ needs.container.result }}
+          KUBERNETES_RESULT: ${{ needs.kubernetes.result }}
         run: |
           echo "Quality result: ${QUALITY_RESULT}"
           echo "Streamlit result: ${STREAMLIT_RESULT}"
@@ -148,6 +193,7 @@ jobs:
           test "${QUALITY_RESULT}" = "success"
           test "${STREAMLIT_RESULT}" = "success"
           test "${CONTAINER_RESULT}" = "success"
+          test "${KUBERNETES_RESULT}" = "success"
       - name: Verify governance and deployment metadata
         run: |
           test -f README.md

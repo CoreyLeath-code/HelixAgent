@@ -158,3 +158,28 @@ async def test_retired_key_api_returns_410(tmp_path: Path, monkeypatch):
                 assert store.queued_ids() == []
         finally:
             runtime.registry.close()
+
+
+def test_directory_sync_failure_prevents_purge(tmp_path: Path, monkeypatch):
+    from agent.autonomy import retention
+
+    path = tmp_path / "sync.db"
+    with SQLiteRunStore(path) as store:
+        runtime = AutonomousRuntime(store=store)
+        try:
+            run = runtime.run(runtime.submit("old", idempotency_key="retry").id)
+            age_run(path, run)
+
+            def fail(_path):
+                raise OSError("directory sync unavailable")
+
+            monkeypatch.setattr(retention, "_sync_archive_directory", fail)
+            with pytest.raises(OSError, match="directory sync unavailable"):
+                retention_batch(
+                    path, cutoff=cutoff(), apply=True,
+                    audit_output=tmp_path / "archive.jsonl",
+                )
+            assert store.get(run.id).status == RunStatus.COMPLETED
+            assert runtime.submit("old", idempotency_key="retry").id == run.id
+        finally:
+            runtime.registry.close()

@@ -49,7 +49,9 @@ Phase 4A introduces optional named principals, run ownership and durable approva
 Phase 4B adds offline retention, replay-prevention tombstones and allowlisted approval audit export. See the
 [roadmap and deployment boundaries](docs/PRODUCTION_READINESS.md).
 Local mode is for trusted development only. Run one API process against the
-SQLite database; the included Helm examples are not a validated HA deployment.
+SQLite database. Phase 5 adds a dedicated [Kubernetes reference chart](deploy/helm/helixagent)
+and [deployment runbook](docs/KUBERNETES_REFERENCE.md). The legacy `helm/` and
+`infra/helm/agentic-ai-assistant/` examples are unsupported; no HA claim.
 
 ## Reviewer map
 
