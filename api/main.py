@@ -19,7 +19,9 @@ from pydantic import BaseModel, Field
 
 from agent.autonomy.models import AgentRun, RunStatus
 from agent.autonomy.runtime import AutonomousRuntime
-from agent.autonomy.store import BacklogFull, IdempotencyConflict, RunNotFoundError
+from agent.autonomy.store import (
+    BacklogFull, IdempotencyConflict, IdempotencyRetired, RunNotFoundError,
+)
 from agent.version import get_version
 from api.admission import Admission, BodyLimitMiddleware
 from api.dispatch import DispatchWorker
@@ -174,6 +176,8 @@ def create_run(
             ),
             status.HTTP_202_ACCEPTED,
         )
+    except IdempotencyRetired as exc:
+        raise HTTPException(status_code=410, detail=str(exc)) from exc
     except IdempotencyConflict as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except BacklogFull as exc:

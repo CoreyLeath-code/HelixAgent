@@ -21,6 +21,7 @@ The project follows Semantic Versioning and the Keep a Changelog format.
 - Transactional SQLite dispatch and idempotent API submissions; versioned database migration and restart recovery tests.
 - Local OS-backed execution ownership, bounded durable dispatch backlog, validated backup/restore and external-marker crash regression.
 - Named-principal authentication, isolated run access and idempotency, persisted approval attribution, and retryable synchronous prediction contention.
+- Offline terminal-run retention, allowlisted approval audit export and hashed idempotency tombstones with schema v2 migration.
 
 ### Changed
 
@@ -31,7 +32,7 @@ The project follows Semantic Versioning and the Keep a Changelog format.
 
 ### Limitations
 
-- Single-process SQLite only; no distributed scheduler, per-user isolation or exactly-once external effects.
+- Single-process SQLite only; no distributed scheduler, hard multi-tenant isolation or exactly-once external effects.
 - A timed-out handler may continue running. Review uncertain external effects before submitting another run.
 - Release evidence and security reports must be verified before publication.
 

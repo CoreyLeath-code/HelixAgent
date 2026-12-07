@@ -16,14 +16,18 @@ from agent.autonomy.store import SCHEMA_VERSION
 
 
 def _validate(connection: sqlite3.Connection) -> None:
-    if connection.execute("PRAGMA user_version").fetchone()[0] != SCHEMA_VERSION:
+    version = connection.execute("PRAGMA user_version").fetchone()[0]
+    if version not in (1, SCHEMA_VERSION):
         raise ValueError("Unsupported backup schema")
     if connection.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
         raise ValueError("Database integrity check failed")
     if connection.execute("PRAGMA foreign_key_check").fetchone() is not None:
         raise ValueError("Database foreign key check failed")
     # Check required tables even if an otherwise valid SQLite database is empty.
-    for table in ("agent_runs", "run_dispatch", "run_idempotency"):
+    tables = ["agent_runs", "run_dispatch", "run_idempotency"]
+    if version == SCHEMA_VERSION:
+        tables.append("retired_idempotency")
+    for table in tables:
         if connection.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
         ).fetchone() is None:

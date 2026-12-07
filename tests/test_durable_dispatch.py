@@ -35,7 +35,7 @@ def test_migrates_legacy_without_implicitly_scheduling(tmp_path: Path):
         assert store.get(run.id) == run
         assert store.queued_ids() == []
     with sqlite3.connect(path) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
         connection.execute("PRAGMA user_version = 99")
     with pytest.raises(RuntimeError, match="Unsupported checkpoint database schema"):
         SQLiteRunStore(path)
