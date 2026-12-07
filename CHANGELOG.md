@@ -17,6 +17,7 @@ The project follows Semantic Versioning and the Keep a Changelog format.
 - Opt-in protected API mode with separate client and operator bearer credential digests.
 - Checkpoint readability endpoint and operator reconciliation endpoint for pending or interrupted runs.
 - Regression tests for durable dispatch intent, interrupted execution, approval boundaries and readiness failures.
+- Bounded API admission, tool executor capacity, request-body and JSON output limits with overload regression tests.
 
 ### Changed
 

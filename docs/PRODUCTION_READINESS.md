@@ -4,7 +4,7 @@ The v1.2.0 candidate is a single-tenant, single-process reference deployment.
 The existing deterministic planner is not a model-provider-backed agent.
 Do not expose the local development mode to untrusted networks.
 
-## Phase 1: execution and API safety (candidate, awaiting CI)
+## Phase 1: execution and API safety (merged in PR #129; all six PR workflows passed)
 
 - Persist RUNNING task and consumed budgets before tool invocation.
 - On explicit reconciliation, fail closed if the durable run was RUNNING.
@@ -48,9 +48,28 @@ Run pytest, the existing Python 3.10/3.11 matrix and container/release checks.
 Inspect actual CI results, coverage, CodeQL, secret scanning, dependency and
 Trivy reports; a report-only scan passing is not proof of zero findings.
 
-## Remaining release increments
+## Phase 2: bounded resource management (candidate, awaiting CI)
 
-- [ ] Phase 2: bounded admission and tool-executor lifecycle; strict input/output size limits.
+- HELIXAGENT_API_CAPACITY defaults to 8 concurrent admitted mutating API
+  operations, configurable from 1 to 32. Excess calls receive 503 with
+  Retry-After: 1 before run creation or approval mutation. Background
+  execution retains its reservation through response completion.
+- HELIXAGENT_TOOL_WORKERS defaults to 4 workers per registry, configurable
+  from 1 to 32. No unbounded tool queue; a timed-out handler holds capacity
+  until it actually returns. Explicit registry close stops new submissions.
+- POST request bodies are bounded to 32 KiB including streamed bodies.
+  Tool output must be finite JSON, at most 64 KiB encoded by default.
+- Prometheus admission gauge and rejection counter have no user labels.
+
+These are admission and serialization bounds, not a hard process-memory
+limit or a distributed scheduler. Handler code may allocate before returning,
+may continue after timeout, and may delay interpreter shutdown. Each registry
+has its own pool; the API uses one registry per process. Configure ingress
+request deadlines, connection limits, and OS resource limits separately.
+Stored runs are not yet subject to retention; aggregate storage can grow.
+No real throughput, latency or availability claim is made.
+
+## Remaining release increments
 - [ ] Phase 3: persistent queue, leases, idempotency keys, checkpoint schema migrations,
       database backup/restore and crash tests using separate processes.
 - [ ] Phase 4: per-user run ownership, scoped identities, approval audit and retention.
