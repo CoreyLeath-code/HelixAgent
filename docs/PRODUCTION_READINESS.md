@@ -94,7 +94,7 @@ threads may outlive this interval. Queue and idempotency storage can grow;
 storage quotas and retention remain necessary. Keep a verified backup
 before upgrading. No automatic rollback of the migration is provided.
 
-## Phase 3B: local execution ownership and backup (candidate, awaiting CI)
+## Phase 3B: local execution ownership and backup (merged in PR #132; all six PR workflows passed)
 
 - Stable SHA-256 lock stripes use OS advisory file locks beside the canonical
   database path. Run and approval operations share ownership. Contention
@@ -138,11 +138,40 @@ contract remains single API process; cross-host scheduling, durable external
 idempotency, and production HA remain outside this release. OS locks on
 Windows are implemented but CI currently validates Linux only.
 
+## Phase 4A: named principals and approval attribution (candidate, awaiting CI)
+
+- Optional HELIXAGENT_API_MODE=scoped reads HELIXAGENT_PRINCIPALS_JSON,
+  a JSON array of up to 128 entries, each containing subject, role (client
+  or operator), and sha256 (lowercase digest of a random bearer credential).
+  Subjects and digests must be unique and at least one operator is required.
+  Invalid configuration fails closed. Manage credentials outside Git.
+- Named clients own their runs, cannot access another client's run even by
+  ID, and cannot approve or resume. Named operators can access all runs,
+  including historical unowned runs; operator accounts are fully trusted.
+- Idempotency keys are namespaced by named subject. Local/shared-role modes
+  retain their historical behavior for unowned runs, but cannot access named
+  runs. Never switch a deployed service to local mode.
+- The authenticated decision actor and UTC timestamp persist alongside the
+  approval decision in the same checkpoint transaction. Existing records
+  without attribution remain null; no identity is retroactively invented.
+- Scoped metrics are operator-only. Health and readiness remain public.
+- Synchronous prediction now persists dispatch and returns a retryable 503
+  with run ID when ownership contention prevents completion. Poll that ID
+  rather than blindly submitting a duplicate request.
+
+Subject identifiers must never be reassigned to another person. Rotate token
+digests while preserving the subject. Use independent high-entropy tokens
+and TLS. This is static service credential authentication, not OIDC, a full
+identity provider or hard multi-tenant isolation. Approval attribution is
+checkpoint-local, not tamper-proof audit storage. Old JSON is compatible
+when loaded by the new code; do not downgrade executors to older releases
+that do not enforce ownership. No automatic retention/deletion yet.
+
 ## Remaining release increments
 
 - [ ] Distributed leases and external fencing (future architecture; not required
       for the single-host reference deployment).
-- [ ] Phase 4: per-user run ownership, scoped identities, approval audit and retention.
+- [ ] Phase 4B: explicit retention policies, safe terminal-run cleanup and audit export.
 - [ ] Phase 5: single-replica persistent-volume Helm contract, private network, TLS,
       resource limits and real disposable-cluster verification; legacy charts are examples.
 - [ ] Phase 6: minimal runtime dependencies, image SBOM and enforced vulnerability policy,

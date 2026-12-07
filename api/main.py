@@ -17,14 +17,14 @@ from starlette.background import BackgroundTask
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from agent.autonomy.models import AgentRun
+from agent.autonomy.models import AgentRun, RunStatus
 from agent.autonomy.runtime import AutonomousRuntime
 from agent.autonomy.store import BacklogFull, IdempotencyConflict, RunNotFoundError
 from agent.version import get_version
 from api.admission import Admission, BodyLimitMiddleware
 from api.dispatch import DispatchWorker
 from api.monitoring import setup_monitoring
-from api.security import require_operator, require_run_access
+from api.security import Principal, require_operator, require_run_access
 
 APP_VERSION = get_version()
 admission = Admission()
@@ -118,12 +118,33 @@ def readiness():
     return {"status": "ready", "version": APP_VERSION}
 
 
-@app.post("/predict", tags=["Agent"], dependencies=[Depends(require_run_access)])
-def predict(payload: PredictRequest):
-    """Backward-compatible synchronous endpoint."""
-    with admission.reserve():
-        run = runtime.submit(payload.prompt)
-        completed = runtime.run(run.id)
+def _accessible_run(run_id: str, principal: Principal) -> AgentRun:
+    try:
+        run = runtime.store.get(run_id)
+    except RunNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Run not found") from exc
+    if not principal.can_access(run):
+        raise HTTPException(status_code=404, detail="Run not found")
+    return run
+
+
+@app.post("/predict", tags=["Agent"])
+def predict(payload: PredictRequest, principal: Principal = Depends(require_run_access)):
+    """Synchronous fast path; contention leaves a durable, recoverable run."""
+    try:
+        with admission.reserve():
+            run = runtime.submit(payload.prompt, owner=principal.owner, enqueue=True)
+            completed = runtime.run(run.id)
+    except BacklogFull as exc:
+        raise HTTPException(
+            status_code=503, detail=str(exc), headers={"Retry-After": "1"},
+        ) from exc
+    if completed.status in (RunStatus.PENDING, RunStatus.RUNNING):
+        raise HTTPException(
+            status_code=503,
+            detail={"run_id": run.id, "error": "Execution pending; poll the run before retrying"},
+            headers={"Retry-After": "1"},
+        )
     if completed.error:
         raise HTTPException(status_code=503, detail={"run_id": run.id, "error": completed.error})
     return {"run_id": run.id, "status": completed.status, "result": completed.final_output}
@@ -131,10 +152,11 @@ def predict(payload: PredictRequest):
 
 @app.post(
     "/runs", response_model=AgentRun, status_code=status.HTTP_202_ACCEPTED,
-    tags=["Agent"], dependencies=[Depends(require_run_access)],
+    tags=["Agent"],
 )
 def create_run(
     payload: RunRequest,
+    principal: Principal = Depends(require_run_access),
     idempotency_key: str | None = Header(
         default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z0-9._:-]+$",
     ),
@@ -147,7 +169,8 @@ def create_run(
                 max_iterations=payload.max_iterations,
                 tool_budget=payload.tool_budget,
                 enqueue=True,
-                idempotency_key=idempotency_key,
+                idempotency_key=principal.namespace(idempotency_key),
+                owner=principal.owner,
             ),
             status.HTTP_202_ACCEPTED,
         )
@@ -161,21 +184,17 @@ def create_run(
 
 @app.get(
     "/runs/{run_id}", response_model=AgentRun, tags=["Agent"],
-    dependencies=[Depends(require_run_access)],
 )
-def get_run(run_id: str) -> AgentRun:
-    try:
-        return runtime.store.get(run_id)
-    except RunNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="Run not found") from exc
+def get_run(run_id: str, principal: Principal = Depends(require_run_access)) -> AgentRun:
+    return _accessible_run(run_id, principal)
 
 
 @app.post(
     "/runs/{run_id}/resume", response_model=AgentRun, tags=["Agent"],
-    dependencies=[Depends(require_operator)],
 )
-def resume_run(run_id: str) -> AgentRun:
+def resume_run(run_id: str, principal: Principal = Depends(require_operator)) -> AgentRun:
     """Execute a pending run or reconcile an interrupted checkpoint without replay."""
+    _accessible_run(run_id, principal)
     try:
         with admission.reserve():
             return runtime.run(run_id)
@@ -185,16 +204,19 @@ def resume_run(run_id: str) -> AgentRun:
 
 @app.post(
     "/runs/{run_id}/approvals/{task_id}", response_model=AgentRun, tags=["Agent"],
-    dependencies=[Depends(require_operator)],
 )
 def decide_approval(
     run_id: str,
     task_id: str,
     payload: ApprovalDecision,
+    principal: Principal = Depends(require_operator),
 ) -> JSONResponse:
+    _accessible_run(run_id, principal)
     try:
         return _schedule(
-            lambda: runtime.approve(run_id, task_id, payload.approved, enqueue=True),
+            lambda: runtime.approve(
+                run_id, task_id, payload.approved, enqueue=True, actor=principal.actor,
+            ),
             execute=payload.approved,
         )
     except BacklogFull as exc:

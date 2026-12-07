@@ -14,6 +14,7 @@ from agent.autonomy.models import (
     RunStatus,
     Task,
     TaskStatus,
+    utc_now,
 )
 from agent.autonomy.ownership import ExecutionBusy
 from agent.autonomy.planning import Planner, RuleBasedPlanner
@@ -107,9 +108,11 @@ class AutonomousRuntime:
     def submit(
         self, objective: str, *, max_iterations: int = 12, tool_budget: int = 10,
         enqueue: bool = False, idempotency_key: str | None = None,
+        owner: str | None = None,
     ) -> AgentRun:
         run = AgentRun(
             goal=GoalSpec(objective=objective),
+            owner=owner,
             max_iterations=max_iterations,
             tool_budget=tool_budget,
         )
@@ -261,14 +264,15 @@ class AutonomousRuntime:
 
     def approve(
         self, run_id: str, task_id: str, approved: bool, *, enqueue: bool = False,
+        actor: str = "internal",
     ) -> AgentRun:
         """Persist a decision without racing execution of the same run."""
 
         with self._lock_for_run(run_id), self.store.ownership.acquire(run_id):
-            return self._approve_locked(run_id, task_id, approved, enqueue=enqueue)
+            return self._approve_locked(run_id, task_id, approved, enqueue=enqueue, actor=actor)
 
     def _approve_locked(
-        self, run_id: str, task_id: str, approved: bool, *, enqueue: bool,
+        self, run_id: str, task_id: str, approved: bool, *, enqueue: bool, actor: str,
     ) -> AgentRun:
         run = self.store.get(run_id)
         if run.status != RunStatus.WAITING_APPROVAL:
@@ -283,6 +287,8 @@ class AutonomousRuntime:
         ):
             raise ValueError("Approval is not for the current pending task")
         request.approved = approved
+        request.decided_by = actor
+        request.decided_at = utc_now()
         task = run.plan[run.current_task]
         if not approved:
             run.status = RunStatus.FAILED
