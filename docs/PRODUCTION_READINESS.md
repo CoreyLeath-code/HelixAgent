@@ -208,7 +208,7 @@ automatic disk compaction, tamper-proof logging or total storage quota.
 Backups made before deletion can contain purged data or lack newer tombstones.
 Do not downgrade to an older runtime that does not enforce this schema.
 
-## Phase 5: Kubernetes reference deployment (candidate, awaiting CI)
+## Phase 5: Kubernetes reference deployment (merged in PR #135; all six PR workflows passed)
 
 - Dedicated chart at deploy/helm/helixagent, fixed single replica and one worker,
   Recreate updates, persistent PVC, non-root restricted security, resource
@@ -223,12 +223,35 @@ TLS termination and policy-capable networking are deployment prerequisites,
 not implemented or verified by kind. No real cloud deployment, HA or external
 network isolation claim. The historical Helm examples are unsupported.
 
+## Phase 6: image and supply-chain security (candidate, awaiting CI)
+
+- Minimal API-specific requirements, explicit runtime source copies, updated
+  OS packages, removed build/package installers and no bundled local data.
+  Full development and Streamlit environments remain separate.
+- Build once, verify non-root API/C++/readiness/prediction, scan the exact
+  image with Trivy, retain full JSON findings, and block every critical
+  finding and every high finding with an available fix. Invalid or
+  mismatched reports fail closed. Vendor-unfixed high findings are retained
+  for explicit maintainer review before a release tag is created.
+- Source and image CycloneDX SBOMs are distinct. Tag workflow transfers
+  a checksummed image archive, verifies image identity and policy, pushes
+  only the validated image and verifies the registry digest/config ID.
+  Publication of GitHub Release evidence follows image promotion.
+- Historical rebuild workflow is disabled; no latest or minor floating
+  alias is published. Digest is the immutable identity, not the tag.
+
+This policy is not a claim of zero vulnerabilities. Review actual scan reports
+and residual findings, including lower severity, before approval. Dependencies
+are direct pins, not a hash-locked transitive resolution; base images and
+third-party Actions are not all digest/SHA pinned. No signature, independent
+provenance attestation or registry-enforced tag immutability is claimed.
+If GHCR promotion succeeds but GitHub release fails, reconcile the recorded
+digest; do not blindly rebuild or overwrite a published version.
+
 ## Remaining release increments
 
 - [ ] Distributed leases and external fencing (future architecture; not required
       for the single-host reference deployment).
-- [ ] Phase 6: minimal runtime dependencies, image SBOM and enforced vulnerability policy,
-      exact scanned-image promotion and immutable digests.
 - [ ] Phase 7: reproducible concurrency/fault benchmarks, SLOs and operations runbooks.
 
 No production deployment, distributed exactly-once guarantee, real cloud

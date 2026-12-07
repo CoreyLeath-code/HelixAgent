@@ -24,6 +24,7 @@ The project follows Semantic Versioning and the Keep a Changelog format.
 - Offline terminal-run retention, allowlisted approval audit export and hashed idempotency tombstones with schema v2 migration.
 - Single-replica Kubernetes reference chart, restricted pod security, persistent PVC, and disposable-cluster upgrade/rollback CI.
 - Require POSIX parent-directory fsync before retention deletion commits.
+- Minimal API image, enforced critical/fixable-high image vulnerability policy, source and image SBOMs, and digest-verified promotion of the scanned image.
 
 ### Changed
 

@@ -69,3 +69,18 @@ python -m benchmarks.vector_ops --output vector-ops-results.json
 NumPy/BLAS is the default vector backend. The C++ ctypes backend demonstrates safe
 native interoperability and is not claimed to outperform NumPy/BLAS. Pure Python
 is the fallback when NumPy is unavailable.
+
+## v1.2.0 image promotion contract
+
+Review the main-branch image-policy.json and full trivy-image.json before tagging.
+The image gate blocks all critical and fixable high findings, retains unresolved
+high findings and rejects malformed/mismatched reports. A passing gate is not a
+zero-vulnerability claim; obtain maintainer risk acceptance for residual findings.
+The release job builds no second image: it verifies the checksummed archive and
+image ID, pushes the validated content, and checks the registry digest against
+the original configuration ID. GitHub release follows successful promotion.
+Use the attached image-digest.txt for deployment; semantic tags alone can move.
+The historical manual rebuild workflow is retired. If publication is partial,
+inspect the tag workflow and registry before retrying; never replace the tag or
+rebuild a release silently. Source and image SBOMs and full image findings are
+attached. The API image excludes the dashboard, training and development stack.

@@ -51,7 +51,8 @@ Phase 4B adds offline retention, replay-prevention tombstones and allowlisted ap
 Local mode is for trusted development only. Run one API process against the
 SQLite database. Phase 5 adds a dedicated [Kubernetes reference chart](deploy/helm/helixagent)
 and [deployment runbook](docs/KUBERNETES_REFERENCE.md). The legacy `helm/` and
-`infra/helm/agentic-ai-assistant/` examples are unsupported; no HA claim.
+`infra/helm/agentic-ai-assistant/` examples are unsupported; no HA claim. Phase 6 adds a minimal API image,
+image vulnerability policy, image SBOM and build-once digest-verified promotion.
 
 ## Reviewer map
 

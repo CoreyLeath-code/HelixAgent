@@ -66,3 +66,14 @@ node_modules/
 
 # Pre-commit cache
 .ruff_cache/
+
+# Local SQLite, checkpoints, model outputs and private exports
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.jsonl
+*.pem
+*.key

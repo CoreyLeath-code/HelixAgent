@@ -7,10 +7,12 @@ FROM python:3.11-slim AS python-builder
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_NO_CACHE_DIR=1
 WORKDIR /build
-COPY requirements.txt requirements-docs.txt ./
+COPY requirements-runtime.txt ./
 RUN python -m venv /opt/venv \
     && /opt/venv/bin/pip install --upgrade pip \
-    && /opt/venv/bin/pip install -r requirements.txt
+    && /opt/venv/bin/pip install -r requirements-runtime.txt \
+    && /opt/venv/bin/pip check \
+    && /opt/venv/bin/pip uninstall -y pip wheel setuptools
 
 FROM python:3.11-slim AS runtime
 ENV PATH=/opt/venv/bin:$PATH \
@@ -19,12 +21,20 @@ ENV PATH=/opt/venv/bin:$PATH \
     PYTHONPATH=/app \
     HELIXAGENT_RUN_DB=/app/data/helixagent_runs.db
 
-RUN useradd --create-home --uid 10001 appuser
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && python -m pip uninstall -y pip wheel setuptools \
+    && rm -rf /usr/local/lib/python3.11/ensurepip \
+    && useradd --create-home --uid 10001 appuser
 WORKDIR /app
 RUN mkdir -p /app/data && chown appuser:appuser /app/data
 
 COPY --from=python-builder /opt/venv /opt/venv
-COPY --chown=appuser:appuser . .
+# Copy only the runtime modules and version metadata, not local data or credentials.
+COPY agent/ agent/
+COPY api/ api/
+COPY pyproject.toml ./
 COPY --from=cpp-builder /build/libvector.so agent/cpp/libvector.so
 
 USER 10001
