@@ -1,0 +1,20 @@
+# v1.2.0 is a release candidate; use a locally built image in CI.
+image:
+  repository: ghcr.io/coreyleath-code/helixagent
+  tag: v1.2.0
+  pullPolicy: IfNotPresent
+auth:
+  existingSecret: helixagent-auth
+persistence:
+  size: 1Gi
+  storageClass: ""
+  existingClaim: ""
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: "2"
+    memory: 2Gi
+# Changing this value forces a controlled Recreate rollout.
+revision: initial

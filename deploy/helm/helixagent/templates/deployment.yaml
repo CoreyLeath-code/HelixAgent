@@ -1,0 +1,92 @@
+{{- if eq (lower .Values.image.tag) "latest" -}}
+{{- fail "Use a versioned image, not latest" -}}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "helixagent.name" . }}
+  labels:
+    {{- include "helixagent.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "helixagent.labels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "helixagent.labels" . | nindent 8 }}
+      annotations:
+        helixagent.io/revision: {{ .Values.revision | quote }}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: api
+          image: {{ printf "%s:%s" .Values.image.repository .Values.image.tag | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--timeout-graceful-shutdown", "45"]
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: HELIXAGENT_API_MODE
+              value: scoped
+            - name: HELIXAGENT_PRINCIPALS_JSON
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.auth.existingSecret | quote }}
+                  key: principals.json
+            - name: HELIXAGENT_RUN_DB
+              value: /app/data/helixagent_runs.db
+            - name: HOME
+              value: /tmp
+            - name: HELIXAGENT_EVENT_SINK
+              value: none
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 2
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            periodSeconds: 3
+            timeoutSeconds: 3
+          volumeMounts:
+            - name: checkpoints
+              mountPath: /app/data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: checkpoints
+          persistentVolumeClaim:
+            claimName: {{ include "helixagent.claim" . }}
+        - name: tmp
+          emptyDir:
+            sizeLimit: 128Mi

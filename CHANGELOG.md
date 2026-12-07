@@ -22,6 +22,8 @@ The project follows Semantic Versioning and the Keep a Changelog format.
 - Local OS-backed execution ownership, bounded durable dispatch backlog, validated backup/restore and external-marker crash regression.
 - Named-principal authentication, isolated run access and idempotency, persisted approval attribution, and retryable synchronous prediction contention.
 - Offline terminal-run retention, allowlisted approval audit export and hashed idempotency tombstones with schema v2 migration.
+- Single-replica Kubernetes reference chart, restricted pod security, persistent PVC, and disposable-cluster upgrade/rollback CI.
+- Require POSIX parent-directory fsync before retention deletion commits.
 
 ### Changed
 

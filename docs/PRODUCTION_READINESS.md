@@ -167,7 +167,7 @@ checkpoint-local, not tamper-proof audit storage. Old JSON is compatible
 when loaded by the new code; do not downgrade executors to older releases
 that do not enforce ownership. Phase 4B provides explicit offline retention.
 
-## Phase 4B: offline retention and audit export (candidate, awaiting CI)
+## Phase 4B: offline retention and audit export (merged in PR #134; all six PR workflows passed)
 
 - Schema version 2 adds replay-prevention tombstones; migration preserves
   existing checkpoints and active idempotency records.
@@ -181,6 +181,8 @@ that do not enforce ownership. Phase 4B provides explicit offline retention.
 - JSON Lines export contains allowlisted run and approval metadata, not
   prompts, arguments, observations, errors, reasons or raw idempotency keys.
   It uses exclusive creation, restricted file permissions on POSIX and fsync.
+  Phase 5 also requires parent-directory fsync before committing deletion;
+  purge apply fails closed on platforms without POSIX directory fsync.
 
 ### Offline maintenance runbook
 
@@ -206,12 +208,25 @@ automatic disk compaction, tamper-proof logging or total storage quota.
 Backups made before deletion can contain purged data or lack newer tombstones.
 Do not downgrade to an older runtime that does not enforce this schema.
 
+## Phase 5: Kubernetes reference deployment (candidate, awaiting CI)
+
+- Dedicated chart at deploy/helm/helixagent, fixed single replica and one worker,
+  Recreate updates, persistent PVC, non-root restricted security, resource
+  limits, startup/readiness/liveness probes, existing scoped credential Secret.
+- ClusterIP service, restrictive ingress policy and deny-all egress.
+- Enterprise CI includes a real disposable kind install/upgrade/rollback job
+  that verifies persisted run identity and idempotency across pod replacement.
+- Patch PR #134 review: sync archive directory before retention deletion commit.
+
+See [Kubernetes reference runbook](KUBERNETES_REFERENCE.md) for limitations.
+TLS termination and policy-capable networking are deployment prerequisites,
+not implemented or verified by kind. No real cloud deployment, HA or external
+network isolation claim. The historical Helm examples are unsupported.
+
 ## Remaining release increments
 
 - [ ] Distributed leases and external fencing (future architecture; not required
       for the single-host reference deployment).
-- [ ] Phase 5: single-replica persistent-volume Helm contract, private network, TLS,
-      resource limits and real disposable-cluster verification; legacy charts are examples.
 - [ ] Phase 6: minimal runtime dependencies, image SBOM and enforced vulnerability policy,
       exact scanned-image promotion and immutable digests.
 - [ ] Phase 7: reproducible concurrency/fault benchmarks, SLOs and operations runbooks.

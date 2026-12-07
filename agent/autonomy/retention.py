@@ -74,6 +74,17 @@ def _write_export(path: Path, records) -> int:
     return count
 
 
+def _sync_archive_directory(path: Path) -> None:
+    """Require durable parent-directory metadata before committing a purge."""
+    if os.name != "posix":
+        raise OSError("Retention apply requires POSIX directory fsync support")
+    fd = os.open(path.resolve().parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def export_audit(database: Path, output: Path) -> int:
     """Export a consistent checkpoint snapshot as restricted JSON Lines."""
     with closing(_connect(database)) as connection, connection:
@@ -123,6 +134,7 @@ def retention_batch(
         # Audit archive is written before database changes. If a later database
         # operation rolls back, the archive is evidence of candidates, not deletion.
         _write_export(audit_output, (_record(run) for run in candidates))
+        _sync_archive_directory(audit_output)
         purged = 0
         busy = 0
         for run in candidates:
