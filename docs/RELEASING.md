@@ -86,3 +86,5 @@ rebuild a release silently. Source and image SBOMs and full image findings are
 attached. The API image excludes the dashboard, training and development stack.
 
 Before image promotion, verify that neither the GitHub release nor the GHCR tag exists. Registry errors other than explicit manifest/name-not-found fail closed. Partial publication requires manual reconciliation. This is a workflow guard, not a registry-enforced immutability guarantee; restrict package writers. Review the HTTP resilience artifact and the actual image-policy findings before tagging.
+
+A version-specific residual-risk baseline under security/release-baselines/ is mandatory for image validation. New or changed high findings (including package version or multiplicity) fail closed; the original critical/fixable-high gate remains in force. Review and approve the disclosed residual findings separately, before tag creation. See [release preparation](RELEASE_PREPARATION.md). The tag scan may differ from the main candidate scan; the baseline is a ceiling, not an exemption from the original gate.
