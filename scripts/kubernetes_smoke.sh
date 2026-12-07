@@ -36,7 +36,8 @@ kubectl -n "$ns" get deployment smoke-api -o json | jq -e '
   .spec.replicas == 1 and .spec.strategy.type == "Recreate" and
   .spec.template.spec.automountServiceAccountToken == false and
   .spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem == true'
-kubectl -n "$ns" get networkpolicy smoke-api -o json | jq -e '.spec.egress == []'
+echo "Checking explicit ingress/egress policy types and deny-all egress"
+kubectl -n "$ns" get networkpolicy smoke-api -o json | jq -e -f scripts/check_networkpolicy.jq
 kubectl -n "$ns" exec deployment/smoke-api -- python -c 'import os; assert os.getuid()==10001; assert os.access("/app/data",os.W_OK); assert not os.path.exists("/var/run/secrets/kubernetes.io/serviceaccount/token")'
 start_forward() {
   kubectl -n "$ns" port-forward service/smoke-api 18080:8000 >"$work/forward.log" 2>&1 &

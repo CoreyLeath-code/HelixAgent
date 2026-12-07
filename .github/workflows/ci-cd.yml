@@ -140,6 +140,8 @@ jobs:
           version: v3.17.3
       - name: Validate chart contract
         run: |
+          bash scripts/test_networkpolicy_contract.sh
+          bash -n scripts/kubernetes_smoke.sh
           helm lint deploy/helm/helixagent
           helm template smoke deploy/helm/helixagent > rendered-helixagent.yaml
           if helm template smoke deploy/helm/helixagent --set replicaCount=2; then
@@ -190,6 +192,7 @@ jobs:
           echo "Quality result: ${QUALITY_RESULT}"
           echo "Streamlit result: ${STREAMLIT_RESULT}"
           echo "Container result: ${CONTAINER_RESULT}"
+          echo "Kubernetes result: ${KUBERNETES_RESULT}"
           test "${QUALITY_RESULT}" = "success"
           test "${STREAMLIT_RESULT}" = "success"
           test "${CONTAINER_RESULT}" = "success"
