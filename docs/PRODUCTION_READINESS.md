@@ -69,7 +69,7 @@ request deadlines, connection limits, and OS resource limits separately.
 Stored runs are not yet subject to retention; aggregate storage can grow.
 No real throughput, latency or availability claim is made.
 
-## Phase 3A: durable dispatch and idempotency (candidate, awaiting CI)
+## Phase 3A: durable dispatch and idempotency (merged in PR #131; all six PR workflows passed)
 
 - Checkpoint creation, dispatch insertion and optional idempotency record are
   committed atomically in SQLite. Approved API tasks are re-enqueued atomically.
@@ -94,10 +94,54 @@ threads may outlive this interval. Queue and idempotency storage can grow;
 storage quotas and retention remain necessary. Keep a verified backup
 before upgrading. No automatic rollback of the migration is provided.
 
+## Phase 3B: local execution ownership and backup (candidate, awaiting CI)
+
+- Stable SHA-256 lock stripes use OS advisory file locks beside the canonical
+  database path. Run and approval operations share ownership. Contention
+  returns the persisted snapshot for execution or a conflict for approval.
+  No timeout-based takeover; a process exit releases locks. Never delete
+  lock files or replace the database while any executor is active.
+- HELIXAGENT_MAX_BACKLOG defaults to 128 (1–10000). Transactional admission
+  rejects excess dispatch work with 503 and Retry-After; existing idempotent
+  submissions still resolve. This bounds queued/running dispatch records,
+  not all stored records, waiting approvals, or disk bytes.
+- SQLite online backup copies committed data including WAL state, validates
+  database integrity, foreign keys and schema, and refuses to overwrite.
+  Offline restoration quarantines every nonterminal run and clears dispatch
+  while retaining history and idempotency records. Never blindly replay a
+  backup: effects may have occurred after its snapshot.
+- Process-exit regression writes and fsyncs an external marker, verifies a
+  competitor cannot reconcile the live owner, then exits without a completion
+  checkpoint. Recovery must fail closed without repeating the effect.
+
+### Backup and restore runbook
+
+Use a trusted local directory with restricted permissions and enough disk space.
+Backups contain objectives, outputs and other sensitive checkpoint data.
+Encrypt and retain them according to policy; no encryption or rotation is built in.
+
+```bash
+python -m agent.autonomy.backup backup data/helixagent_runs.db data/snapshot.db
+python -m agent.autonomy.backup restore data/snapshot.db data/restored.db
+```
+
+Stop all executors before switching HELIXAGENT_RUN_DB to the restored file.
+Check the original external systems and reconcile quarantined runs manually.
+Never replace a live SQLite file or copy only its main file while WAL is active.
+The command verifies a new destination; it is not a distributed disaster
+recovery system. An older backup cannot deduplicate requests absent from it.
+
+Local advisory ownership is not a distributed lease/fencing protocol. All
+cooperating processes must use the same canonical path on a lock-capable local
+filesystem, not NFS, hard-linked aliases or separate volumes. The deployment
+contract remains single API process; cross-host scheduling, durable external
+idempotency, and production HA remain outside this release. OS locks on
+Windows are implemented but CI currently validates Linux only.
+
 ## Remaining release increments
 
-- [ ] Phase 3B: fenced execution ownership/leases, backup and restore,
-      bounded durable backlog and explicit crash-at-side-effect validation.
+- [ ] Distributed leases and external fencing (future architecture; not required
+      for the single-host reference deployment).
 - [ ] Phase 4: per-user run ownership, scoped identities, approval audit and retention.
 - [ ] Phase 5: single-replica persistent-volume Helm contract, private network, TLS,
       resource limits and real disposable-cluster verification; legacy charts are examples.

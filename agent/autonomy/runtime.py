@@ -15,6 +15,7 @@ from agent.autonomy.models import (
     Task,
     TaskStatus,
 )
+from agent.autonomy.ownership import ExecutionBusy
 from agent.autonomy.planning import Planner, RuleBasedPlanner
 from agent.autonomy.store import SQLiteRunStore
 from agent.autonomy.tools import ToolRegistry, ToolSpec
@@ -132,10 +133,15 @@ class AutonomousRuntime:
         return self._run_locks[hash(run_id) % len(self._run_locks)]
 
     def run(self, run_id: str) -> AgentRun:
-        """Execute or reconcile a durable run under a single-process lock."""
+        """Execute or reconcile only while holding local database ownership."""
 
         with self._lock_for_run(run_id):
-            return self._run_locked(run_id)
+            try:
+                with self.store.ownership.acquire(run_id):
+                    return self._run_locked(run_id)
+            except ExecutionBusy:
+                # A competing owner is still active. Never reconcile its checkpoint.
+                return self.store.get(run_id)
 
     def _run_locked(self, run_id: str) -> AgentRun:
         run = self.store.get(run_id)
@@ -258,7 +264,7 @@ class AutonomousRuntime:
     ) -> AgentRun:
         """Persist a decision without racing execution of the same run."""
 
-        with self._lock_for_run(run_id):
+        with self._lock_for_run(run_id), self.store.ownership.acquire(run_id):
             return self._approve_locked(run_id, task_id, approved, enqueue=enqueue)
 
     def _approve_locked(

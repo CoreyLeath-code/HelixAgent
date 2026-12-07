@@ -26,3 +26,5 @@ The current store persists Pydantic JSON for AgentRun in SQLite. The database no
 Dispatch intent and consumed budgets are persisted before invoking a handler. A surviving RUNNING checkpoint is reconciled to failed without replay. Side-effecting handlers are never automatically retried after failure or timeout; timeouts do not cancel running threads. See `tests/test_recovery_safety.py` and [production-readiness](PRODUCTION_READINESS.md).
 
 Phase 3A queues newly accepted API runs transactionally, and an API lifespan worker reconciles them after restart. This does not implement cross-process execution ownership or distributed leases.
+
+Phase 3B adds local advisory execution ownership for run and approval operations. Contending runtime calls cannot reconcile a live owner. This is not a distributed lease, and direct low-level store writes are trusted internal operations. Backup restore quarantines nonterminal work rather than replaying uncertain effects.
