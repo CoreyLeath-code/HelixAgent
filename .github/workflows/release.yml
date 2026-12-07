@@ -2,6 +2,7 @@ name: HelixAgent Release
 
 on:
   push:
+    branches: [main]
     tags:
       - "v*.*.*"
   pull_request:
@@ -12,6 +13,10 @@ on:
       - "api/**"
       - "agent/**"
       - "Dockerfile"
+      - ".dockerignore"
+      - "requirements*.txt"
+      - "scripts/check_image_scan.py"
+      - ".github/workflows/publish-existing-container.yml"
       - "tests/**"
       - "docs/RELEASING.md"
 
@@ -33,9 +38,11 @@ jobs:
           fetch-depth: 0
       - name: Verify tag, package version, and changelog entry
         if: startsWith(github.ref, 'refs/tags/')
+        env:
+          TAG_NAME: ${{ github.ref_name }}
         run: |
-          tag_name="${{ github.ref_name }}"
-          version="${{ github.ref_name }}"
+          tag_name="$TAG_NAME"
+          version="$TAG_NAME"
           version="${version#v}"
           test "${{ github.event.created }}" = "true"
           git cat-file -e "${tag_name}^{tag}"
@@ -62,19 +69,88 @@ jobs:
         env:
           PYTHONPATH: .
         run: pytest
-      - name: Build container and verify optional C++ interop
+  image:
+    name: Build, verify and scan release image
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - name: Build exact candidate image
         run: |
+          mkdir -p image-evidence
           docker build --pull -t helixagent-release:${{ github.sha }} .
+          docker image inspect --format '{{.Id}}' helixagent-release:${{ github.sha }} > image-evidence/image-id.txt
+      - name: Verify runtime image
+        run: |
           docker run --rm -i helixagent-release:${{ github.sha }} python - <<'PY'
-          from agent.agent_core import (
-              cosine_similarity_cpp,
-              cpp_backend_available,
-          )
-
+          import importlib.util
+          import os
+          from agent.agent_core import cosine_similarity_cpp, cpp_backend_available
+          from api.main import app
+          assert os.getuid() == 10001
           assert cpp_backend_available()
           assert cosine_similarity_cpp([1.0, 0.0], [1.0, 0.0]) == 1.0
-          print("Optional C++ ctypes interop verified in the release image.")
+          assert app.version == "1.2.0"
+          for module in ("pytest", "streamlit", "mlflow", "pip"):
+              assert importlib.util.find_spec(module) is None, module
+          print("Minimal non-root API and optional C++ interop verified")
           PY
+          docker run -d --rm --name helixagent-release-smoke -p 127.0.0.1:18081:8000 helixagent-release:${{ github.sha }}
+          trap 'docker logs helixagent-release-smoke || true; docker stop helixagent-release-smoke >/dev/null 2>&1 || true' EXIT
+          for attempt in {1..40}; do
+            if curl -fsS http://127.0.0.1:18081/ready; then
+              curl -fsS -H 'Content-Type: application/json' -d '{"prompt":"summarize release health"}' http://127.0.0.1:18081/predict | jq -e '.status == "completed" and (.result | type == "string")'
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+      - name: Scan exact candidate image (all severities)
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: image
+          image-ref: helixagent-release:${{ github.sha }}
+          scanners: vuln
+          format: json
+          output: image-evidence/trivy-image.json
+          severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
+          ignore-unfixed: false
+          exit-code: "0"
+      - name: Enforce image vulnerability policy
+        run: |
+          python scripts/check_image_scan.py image-evidence/trivy-image.json --image-id "$(cat image-evidence/image-id.txt)" --output image-evidence/image-policy.json
+      - name: Generate image CycloneDX SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          image: helixagent-release:${{ github.sha }}
+          format: cyclonedx-json
+          output-file: image-evidence/image-sbom.cdx.json
+          upload-artifact: false
+      - name: Upload exact image security evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: helixagent-image-evidence
+          path: image-evidence/
+          if-no-files-found: error
+      - name: Export validated image for promotion
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          mkdir -p promotion
+          docker save helixagent-release:${{ github.sha }} | gzip -n > promotion/image.tar.gz
+          cp image-evidence/image-id.txt promotion/
+          (cd promotion && sha256sum image.tar.gz image-id.txt > SHA256SUMS)
+      - name: Upload validated image
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v7
+        with:
+          name: helixagent-promotion-image
+          path: promotion/
+          retention-days: 7
+          if-no-files-found: error
 
   security:
     name: Security and SBOM
@@ -114,7 +190,7 @@ jobs:
   release:
     name: Create immutable evidence release
     if: startsWith(github.ref, 'refs/tags/')
-    needs: [validate, security]
+    needs: [validate, security, image, publish-container]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -126,6 +202,14 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: helixagent-release-sbom
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: helixagent-image-evidence
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: helixagent-published-digest
           path: dist
       - name: Refuse to overwrite an existing release
         env:
@@ -181,7 +265,10 @@ jobs:
             echo "- Tests: passed"
             echo "- Release-image build and optional C++ ctypes interop: passed"
             echo "- CodeQL and secret scan: passed"
-            echo "- CycloneDX SBOM: generated and attached"
+            echo "- Source and exact image CycloneDX SBOMs: generated and attached"
+            echo "- Image policy: zero critical and zero high findings with available fixes"
+            echo "- Remaining findings: inspect attached image-policy.json and trivy-image.json"
+            echo "- Published digest: $(cat dist/image-digest.txt)"
             echo
             echo "## Vector backend architecture"
             echo "NumPy/BLAS default"
@@ -206,35 +293,56 @@ jobs:
             dist/helixagent-${{ github.ref_name }}.tar.gz.sha256
             dist/sbom.cdx.json
             dist/reproduction.md
+            dist/image-sbom.cdx.json
+            dist/trivy-image.json
+            dist/image-policy.json
+            dist/image-id.txt
+            dist/image-digest.txt
 
   publish-container:
-    name: Publish validated GHCR image
+    name: Promote exact scanned GHCR image
     if: startsWith(github.ref, 'refs/tags/')
-    needs: release
+    needs: [validate, security, image]
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
         with:
-          ref: ${{ github.sha }}
+          name: helixagent-promotion-image
+          path: promotion
+      - uses: actions/download-artifact@v4
+        with:
+          name: helixagent-image-evidence
+          path: evidence
+      - name: Verify archive and image identity
+        run: |
+          (cd promotion && sha256sum -c SHA256SUMS)
+          cmp promotion/image-id.txt evidence/image-id.txt
+          jq -e --arg id "$(cat promotion/image-id.txt)" '.passed == true and .image_id == $id and (.blocked | length == 0)' evidence/image-policy.json
+          docker load -i promotion/image.tar.gz
+          test "$(docker image inspect --format '{{.Id}}' helixagent-release:${{ github.sha }})" = "$(cat promotion/image-id.txt)"
       - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/metadata-action@v5
-        id: meta
+      - name: Push only the validated image and capture registry digest
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          target="ghcr.io/coreyleath-code/helixagent:$TAG"
+          docker tag helixagent-release:${{ github.sha }} "$target"
+          docker push "$target" | tee push.log
+          digest=$(sed -nE 's/.*digest: (sha256:[0-9a-f]{64}).*/\1/p' push.log | tail -1)
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker pull "ghcr.io/coreyleath-code/helixagent@$digest"
+          test "$(docker image inspect --format '{{.Id}}' "ghcr.io/coreyleath-code/helixagent@$digest")" = "$(cat promotion/image-id.txt)"
+          printf '%s\n' "ghcr.io/coreyleath-code/helixagent@$digest" > image-digest.txt
+      - uses: actions/upload-artifact@v7
         with:
-          images: ghcr.io/coreyleath-code/helixagent
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=${{ github.ref_name }}
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          name: helixagent-published-digest
+          path: image-digest.txt
+          if-no-files-found: error

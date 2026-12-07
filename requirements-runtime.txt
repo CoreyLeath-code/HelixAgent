@@ -1,0 +1,12 @@
+# API image only. Keep versions aligned with requirements.txt.
+# Development, dashboard, data science experiments and docs use requirements.txt.
+numpy==2.2.6
+fastapi==0.162.5
+uvicorn[standard]==0.54.0
+starlette==1.7.0
+prometheus-client==0.26.0
+opentelemetry-api==1.45.2
+opentelemetry-sdk==1.45.2
+opentelemetry-instrumentation-fastapi==0.66b2
+boto3==1.44.17
+ddgs==9.16.0
