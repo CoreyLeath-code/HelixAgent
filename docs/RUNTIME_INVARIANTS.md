@@ -21,6 +21,8 @@ These are single-process SQLite semantics. They do not establish exactly-once ex
 
 ## Checkpoint format
 
-The current store persists Pydantic JSON for AgentRun in SQLite. It has no explicit schema-version field, so unknown future checkpoint schemas are not safely rejected or migrated. This is an identified limitation, not an implemented migration claim.
+The current store persists Pydantic JSON for AgentRun in SQLite. The database now has an explicit SQLite user_version (1); legacy version-zero databases migrate transactionally and unknown versions are rejected. Individual JSON checkpoints still have no per-row schema version.
 
 Dispatch intent and consumed budgets are persisted before invoking a handler. A surviving RUNNING checkpoint is reconciled to failed without replay. Side-effecting handlers are never automatically retried after failure or timeout; timeouts do not cancel running threads. See `tests/test_recovery_safety.py` and [production-readiness](PRODUCTION_READINESS.md).
+
+Phase 3A queues newly accepted API runs transactionally, and an API lifespan worker reconciles them after restart. This does not implement cross-process execution ownership or distributed leases.

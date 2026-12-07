@@ -42,7 +42,8 @@ The runtime can also mirror **allowlisted lifecycle metadata** to Amazon Data Fi
 The v1.2.0 candidate focuses on protected single-tenant API access, durable
 dispatch intent, fail-closed interruption recovery, non-retryable side effects,
 and separate checkpoint readiness. Phase 2 adds bounded admission, tool worker
-capacity, finite JSON output limits and bounded POST bodies. See the
+capacity, finite JSON output limits and bounded POST bodies. Phase 3A adds
+transactional dispatch, idempotent submission and single-process restart recovery. See the
 [roadmap and deployment boundaries](docs/PRODUCTION_READINESS.md).
 Local mode is for trusted development only. Run one API process against the
 SQLite database; the included Helm examples are not a validated HA deployment.

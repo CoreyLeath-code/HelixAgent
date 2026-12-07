@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import threading
 
 from agent.autonomy.models import (
@@ -102,7 +104,8 @@ class AutonomousRuntime:
             return
 
     def submit(
-        self, objective: str, *, max_iterations: int = 12, tool_budget: int = 10
+        self, objective: str, *, max_iterations: int = 12, tool_budget: int = 10,
+        enqueue: bool = False, idempotency_key: str | None = None,
     ) -> AgentRun:
         run = AgentRun(
             goal=GoalSpec(objective=objective),
@@ -110,9 +113,19 @@ class AutonomousRuntime:
             tool_budget=tool_budget,
         )
         run.plan = self.planner.create_plan(run.goal)
-        self.store.save(run)
-        self._emit(EventType.RUN_SUBMITTED, run)
-        self._emit(EventType.PLAN_CREATED, run, plan_size=len(run.plan))
+        fingerprint = None
+        if idempotency_key is not None:
+            payload = json.dumps(
+                [objective, max_iterations, tool_budget], ensure_ascii=True,
+                separators=(",", ":"),
+            )
+            fingerprint = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+        run, created = self.store.create(
+            run, enqueue=enqueue, idempotency_key=idempotency_key, fingerprint=fingerprint,
+        )
+        if created:
+            self._emit(EventType.RUN_SUBMITTED, run)
+            self._emit(EventType.PLAN_CREATED, run, plan_size=len(run.plan))
         return run
 
     def _lock_for_run(self, run_id: str) -> threading.Lock:
@@ -240,13 +253,17 @@ class AutonomousRuntime:
         self._emit(EventType.RUN_COMPLETED, run)
         return run
 
-    def approve(self, run_id: str, task_id: str, approved: bool) -> AgentRun:
+    def approve(
+        self, run_id: str, task_id: str, approved: bool, *, enqueue: bool = False,
+    ) -> AgentRun:
         """Persist a decision without racing execution of the same run."""
 
         with self._lock_for_run(run_id):
-            return self._approve_locked(run_id, task_id, approved)
+            return self._approve_locked(run_id, task_id, approved, enqueue=enqueue)
 
-    def _approve_locked(self, run_id: str, task_id: str, approved: bool) -> AgentRun:
+    def _approve_locked(
+        self, run_id: str, task_id: str, approved: bool, *, enqueue: bool,
+    ) -> AgentRun:
         run = self.store.get(run_id)
         if run.status != RunStatus.WAITING_APPROVAL:
             raise ValueError(f"Run {run_id} is not waiting for approval")
@@ -266,7 +283,7 @@ class AutonomousRuntime:
             run.error = f"Approval denied for {request.tool}"
         else:
             run.status = RunStatus.PENDING
-        self.store.save(run)
+        self.store.save(run, enqueue=enqueue and approved)
         self._emit(
             EventType.APPROVAL_APPROVED if approved else EventType.APPROVAL_DENIED,
             run,

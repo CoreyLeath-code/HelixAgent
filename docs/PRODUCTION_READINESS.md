@@ -40,7 +40,7 @@ Use POST /runs/{id}/resume as operator for a pending run after a restart.
 A RUNNING checkpoint becomes a terminal failure with a reconciliation message;
 it is not replayed. A waiting approval or terminal checkpoint remains unchanged.
 Inspect external systems before deciding to submit a replacement run. There is
-no automatic startup recovery or durable background queue.
+no automatic replay of interrupted tool calls. Phase 3A introduces durable dispatch for newly queued API runs.
 
 ### Validation
 
@@ -48,7 +48,7 @@ Run pytest, the existing Python 3.10/3.11 matrix and container/release checks.
 Inspect actual CI results, coverage, CodeQL, secret scanning, dependency and
 Trivy reports; a report-only scan passing is not proof of zero findings.
 
-## Phase 2: bounded resource management (candidate, awaiting CI)
+## Phase 2: bounded resource management (merged in PR #130; all six PR workflows passed)
 
 - HELIXAGENT_API_CAPACITY defaults to 8 concurrent admitted mutating API
   operations, configurable from 1 to 32. Excess calls receive 503 with
@@ -69,9 +69,35 @@ request deadlines, connection limits, and OS resource limits separately.
 Stored runs are not yet subject to retention; aggregate storage can grow.
 No real throughput, latency or availability claim is made.
 
+## Phase 3A: durable dispatch and idempotency (candidate, awaiting CI)
+
+- Checkpoint creation, dispatch insertion and optional idempotency record are
+  committed atomically in SQLite. Approved API tasks are re-enqueued atomically.
+- POST /runs accepts optional Idempotency-Key (1–128 ASCII letters, digits,
+  dots, underscores, colons or hyphens). Same key and effective request returns
+  the existing run; a different objective or budget returns HTTP 409. The key
+  namespace is shared across this single tenant; records do not expire yet.
+- The API lifespan starts one recovery worker which polls durable dispatch.
+  Existing response background execution is a fast path using the same
+  runtime locks and admission controls. Completed, failed and waiting runs
+  leave dispatch atomically. A persisted RUNNING checkpoint fails closed.
+- Schema version 1 migrates legacy version-zero SQLite databases without
+  silently enqueuing historical runs. Unknown database versions are rejected.
+- Separate-process exit tests cover durable acceptance and ambiguous RUNNING
+  checkpoint recovery. They are not a real external side-effect crash test.
+
+Do not run multiple API processes or independent workers against this DB.
+SQLite serializes submission deduplication but execution is guarded only by
+in-process locks. The FIFO snapshot is not a claim, lease, or fairness
+guarantee. Graceful worker shutdown waits up to five seconds; running tool
+threads may outlive this interval. Queue and idempotency storage can grow;
+storage quotas and retention remain necessary. Keep a verified backup
+before upgrading. No automatic rollback of the migration is provided.
+
 ## Remaining release increments
-- [ ] Phase 3: persistent queue, leases, idempotency keys, checkpoint schema migrations,
-      database backup/restore and crash tests using separate processes.
+
+- [ ] Phase 3B: fenced execution ownership/leases, backup and restore,
+      bounded durable backlog and explicit crash-at-side-effect validation.
 - [ ] Phase 4: per-user run ownership, scoped identities, approval audit and retention.
 - [ ] Phase 5: single-replica persistent-volume Helm contract, private network, TLS,
       resource limits and real disposable-cluster verification; legacy charts are examples.
