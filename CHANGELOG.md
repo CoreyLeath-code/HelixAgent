@@ -20,6 +20,7 @@ The project follows Semantic Versioning and the Keep a Changelog format.
 - Bounded API admission, tool executor capacity, request-body and JSON output limits with overload regression tests.
 - Transactional SQLite dispatch and idempotent API submissions; versioned database migration and restart recovery tests.
 - Local OS-backed execution ownership, bounded durable dispatch backlog, validated backup/restore and external-marker crash regression.
+- Named-principal authentication, isolated run access and idempotency, persisted approval attribution, and retryable synchronous prediction contention.
 
 ### Changed
 

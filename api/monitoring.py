@@ -17,7 +17,7 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor, ConsoleSpanExport
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from starlette.responses import Response
 
-from api.security import require_run_access
+from api.security import require_metrics_access
 
 # -----------------------------
 # Prometheus Metrics
@@ -46,7 +46,7 @@ def setup_monitoring(app: FastAPI):
     """Attach monitoring endpoints and tracing to FastAPI"""
 
     # Prometheus /metrics endpoint
-    @app.get("/metrics", dependencies=[Depends(require_run_access)])
+    @app.get("/metrics", dependencies=[Depends(require_metrics_access)])
     async def metrics():
         return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 

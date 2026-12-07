@@ -68,11 +68,14 @@ class ApprovalRequest(BaseModel):
     risk: RiskLevel
     reason: str
     approved: bool | None = None
+    decided_by: str | None = None
+    decided_at: datetime | None = None
 
 
 class AgentRun(BaseModel):
     id: str = Field(default_factory=lambda: uuid4().hex)
     goal: GoalSpec
+    owner: str | None = None
     plan: list[Task] = Field(default_factory=list)
     observations: list[Observation] = Field(default_factory=list)
     approvals: list[ApprovalRequest] = Field(default_factory=list)
