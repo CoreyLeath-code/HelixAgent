@@ -138,7 +138,7 @@ contract remains single API process; cross-host scheduling, durable external
 idempotency, and production HA remain outside this release. OS locks on
 Windows are implemented but CI currently validates Linux only.
 
-## Phase 4A: named principals and approval attribution (candidate, awaiting CI)
+## Phase 4A: named principals and approval attribution (merged in PR #133; all six PR workflows passed)
 
 - Optional HELIXAGENT_API_MODE=scoped reads HELIXAGENT_PRINCIPALS_JSON,
   a JSON array of up to 128 entries, each containing subject, role (client
@@ -165,13 +165,51 @@ and TLS. This is static service credential authentication, not OIDC, a full
 identity provider or hard multi-tenant isolation. Approval attribution is
 checkpoint-local, not tamper-proof audit storage. Old JSON is compatible
 when loaded by the new code; do not downgrade executors to older releases
-that do not enforce ownership. No automatic retention/deletion yet.
+that do not enforce ownership. Phase 4B provides explicit offline retention.
+
+## Phase 4B: offline retention and audit export (candidate, awaiting CI)
+
+- Schema version 2 adds replay-prevention tombstones; migration preserves
+  existing checkpoints and active idempotency records.
+- Retention is dry-run by default, requires an explicit apply flag and a
+  new audit file, and processes at most 500 old terminal checkpoints per
+  batch. Pending, running, waiting-approval and queued records are excluded;
+  locally owned rows are skipped. At least one day of history is retained.
+- Retired idempotency keys are represented by SHA-256 digests of their
+  original namespaced keys. Retries return HTTP 410 instead of recreating
+  work, regardless of payload. Keys are not reusable; tombstones do not expire.
+- JSON Lines export contains allowlisted run and approval metadata, not
+  prompts, arguments, observations, errors, reasons or raw idempotency keys.
+  It uses exclusive creation, restricted file permissions on POSIX and fsync.
+
+### Offline maintenance runbook
+
+Stop the API and all executors before maintenance. Create a validated backup
+in a trusted directory and review the applicable retention policy first.
+Use new output paths on each invocation:
+
+```bash
+python -m agent.autonomy.retention export data/helixagent_runs.db --output audit.jsonl
+python -m agent.autonomy.retention retention data/helixagent_runs.db --days 30 --limit 100
+python -m agent.autonomy.retention retention data/helixagent_runs.db --days 30 --limit 100 --apply --output purge-candidates.jsonl
+```
+
+Purge archives record the eligible candidate set before deletion; check the
+command's committed counts (eligible, purged, busy). An archive can exist even
+if a database transaction fails, and must not be treated as proof of deletion.
+Handle errors and incomplete export files manually. No automatic deletion runs.
+Exported identifiers and tool names remain sensitive; encrypt, restrict and
+retain audit files according to policy. Hashes are not secret or anonymous;
+choose random idempotency keys. These are logical database deletes, not secure
+erasure of SQLite pages, WAL, old backups or external telemetry. There is no
+automatic disk compaction, tamper-proof logging or total storage quota.
+Backups made before deletion can contain purged data or lack newer tombstones.
+Do not downgrade to an older runtime that does not enforce this schema.
 
 ## Remaining release increments
 
 - [ ] Distributed leases and external fencing (future architecture; not required
       for the single-host reference deployment).
-- [ ] Phase 4B: explicit retention policies, safe terminal-run cleanup and audit export.
 - [ ] Phase 5: single-replica persistent-volume Helm contract, private network, TLS,
       resource limits and real disposable-cluster verification; legacy charts are examples.
 - [ ] Phase 6: minimal runtime dependencies, image SBOM and enforced vulnerability policy,

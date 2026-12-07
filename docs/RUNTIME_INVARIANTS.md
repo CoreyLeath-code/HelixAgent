@@ -21,10 +21,12 @@ These are single-process SQLite semantics. They do not establish exactly-once ex
 
 ## Checkpoint format
 
-The current store persists Pydantic JSON for AgentRun in SQLite. The database now has an explicit SQLite user_version (1); legacy version-zero databases migrate transactionally and unknown versions are rejected. Individual JSON checkpoints still have no per-row schema version.
+The current store persists Pydantic JSON for AgentRun in SQLite. The database now has an explicit SQLite user_version (2); legacy version-zero and version-one databases migrate transactionally and unknown versions are rejected. Individual JSON checkpoints still have no per-row schema version.
 
 Dispatch intent and consumed budgets are persisted before invoking a handler. A surviving RUNNING checkpoint is reconciled to failed without replay. Side-effecting handlers are never automatically retried after failure or timeout; timeouts do not cancel running threads. See `tests/test_recovery_safety.py` and [production-readiness](PRODUCTION_READINESS.md).
 
 Phase 3A queues newly accepted API runs transactionally, and an API lifespan worker reconciles them after restart. This does not implement cross-process execution ownership or distributed leases.
 
 Phase 3B adds local advisory execution ownership for run and approval operations. Contending runtime calls cannot reconcile a live owner. This is not a distributed lease, and direct low-level store writes are trusted internal operations. Backup restore quarantines nonterminal work rather than replaying uncertain effects.
+
+Phase 4B preserves hashed idempotency tombstones when offline retention removes eligible terminal checkpoints; retrying a retired key fails rather than scheduling a new run. The audit export is allowlisted, not immutable or tamper-proof.

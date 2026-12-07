@@ -45,7 +45,8 @@ and separate checkpoint readiness. Phase 2 adds bounded admission, tool worker
 capacity, finite JSON output limits and bounded POST bodies. Phase 3A adds
 transactional dispatch, idempotent submission and single-process restart recovery.
 Phase 3B adds local execution ownership, bounded backlog and conservative backup/restore.
-Phase 4A introduces optional named principals, run ownership and durable approval attribution. See the
+Phase 4A introduces optional named principals, run ownership and durable approval attribution.
+Phase 4B adds offline retention, replay-prevention tombstones and allowlisted approval audit export. See the
 [roadmap and deployment boundaries](docs/PRODUCTION_READINESS.md).
 Local mode is for trusted development only. Run one API process against the
 SQLite database; the included Helm examples are not a validated HA deployment.

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import sqlite3
 import threading
@@ -10,7 +11,7 @@ from pathlib import Path
 from agent.autonomy.models import AgentRun, RunStatus
 from agent.autonomy.ownership import ExecutionOwnership
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 class RunNotFoundError(KeyError):
@@ -23,6 +24,14 @@ class IdempotencyConflict(ValueError):
 
 class BacklogFull(RuntimeError):
     pass
+
+
+class IdempotencyRetired(ValueError):
+    """A retained tombstone prevents a purged request from being replayed."""
+
+
+def idempotency_digest(key: str) -> str:
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()
 
 
 class SQLiteRunStore:
@@ -57,7 +66,7 @@ class SQLiteRunStore:
         with self._connection:
             self._connection.execute("BEGIN IMMEDIATE")
             version = self._connection.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, SCHEMA_VERSION):
+            if version not in (0, 1, SCHEMA_VERSION):
                 raise RuntimeError(f"Unsupported checkpoint database schema: {version}")
             if version == 0:
                 # Version zero is the legacy unversioned agent_runs table.
@@ -76,12 +85,21 @@ class SQLiteRunStore:
                     "run_id TEXT NOT NULL REFERENCES agent_runs(id))"
                 )
                 self._connection.execute("PRAGMA user_version = 1")
+            if version in (0, 1):
+                self._connection.execute(
+                    "CREATE TABLE retired_idempotency "
+                    "(key_digest TEXT PRIMARY KEY)"
+                )
+                self._connection.execute("PRAGMA user_version = 2")
 
     def check_readable(self) -> None:
         """Check table readability, not write capacity or disk availability."""
         with self._lock:
             self._connection.execute("SELECT id FROM agent_runs LIMIT 1").fetchone()
             self._connection.execute("SELECT run_id FROM run_dispatch LIMIT 1").fetchone()
+            self._connection.execute(
+                "SELECT key_digest FROM retired_idempotency LIMIT 1"
+            ).fetchone()
 
     def close(self) -> None:
         with self._lock:
@@ -119,6 +137,12 @@ class SQLiteRunStore:
         with self._lock, self._connection:
             self._connection.execute("BEGIN IMMEDIATE")
             if idempotency_key is not None:
+                retired = self._connection.execute(
+                    "SELECT 1 FROM retired_idempotency WHERE key_digest = ?",
+                    (idempotency_digest(idempotency_key),),
+                ).fetchone()
+                if retired:
+                    raise IdempotencyRetired("Idempotency key retired; do not replay this request")
                 row = self._connection.execute(
                     "SELECT fingerprint, run_id FROM run_idempotency WHERE key = ?",
                     (idempotency_key,),
