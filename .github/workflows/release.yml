@@ -85,7 +85,8 @@ jobs:
           docker image inspect --format '{{.Id}}' helixagent-release:${{ github.sha }} > image-evidence/image-id.txt
       - name: Verify runtime image
         run: |
-          docker run --rm -i helixagent-release:${{ github.sha }} python - <<'PY'
+          expected_version=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          docker run --rm -i -e EXPECTED_VERSION="$expected_version" helixagent-release:${{ github.sha }} python - <<'PY'
           import importlib.util
           import os
           from agent.agent_core import cosine_similarity_cpp, cpp_backend_available
@@ -93,7 +94,7 @@ jobs:
           assert os.getuid() == 10001
           assert cpp_backend_available()
           assert cosine_similarity_cpp([1.0, 0.0], [1.0, 0.0]) == 1.0
-          assert app.version == "1.2.0"
+          assert app.version == os.environ["EXPECTED_VERSION"]
           for module in ("pytest", "streamlit", "mlflow", "pip"):
               assert importlib.util.find_spec(module) is None, module
           print("Minimal non-root API and optional C++ interop verified")
@@ -129,6 +130,7 @@ jobs:
           format: cyclonedx-json
           output-file: image-evidence/image-sbom.cdx.json
           upload-artifact: false
+          upload-release-assets: false
       - name: Upload exact image security evidence
         if: always()
         uses: actions/upload-artifact@v7
@@ -328,10 +330,33 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Refuse existing GitHub release or GHCR version before promotion
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          # List rather than interpreting every failed release lookup as absence.
+          gh api --paginate "repos/$REPOSITORY/releases?per_page=100" | jq -s -e --arg tag "$TAG" 'all(.[][]; .tag_name != $tag)'
+          # Refuse a partial prior promotion too. Only an explicit registry
+          # manifest/name-unknown 404 is accepted; auth/network errors fail closed.
+          registry_token=$(curl -fsS --user "$ACTOR:$GH_TOKEN" \
+            'https://ghcr.io/token?service=ghcr.io&scope=repository:coreyleath-code/helixagent:pull' | jq -er '.token')
+          echo "::add-mask::$registry_token"
+          status=$(curl -sS -o manifest-response.json -w '%{http_code}' \
+            -H "Authorization: Bearer $registry_token" \
+            -H 'Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.docker.distribution.manifest.list.v2+json' \
+            "https://ghcr.io/v2/coreyleath-code/helixagent/manifests/$TAG")
+          test "$status" = 404
+          jq -e '(.errors | length) > 0 and all(.errors[]; .code == "MANIFEST_UNKNOWN" or .code == "NAME_UNKNOWN")' manifest-response.json
       - name: Push only the validated image and capture registry digest
         env:
           TAG: ${{ github.ref_name }}
         run: |
+          set -euo pipefail
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           target="ghcr.io/coreyleath-code/helixagent:$TAG"
           docker tag helixagent-release:${{ github.sha }} "$target"

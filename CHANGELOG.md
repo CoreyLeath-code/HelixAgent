@@ -25,6 +25,8 @@ The project follows Semantic Versioning and the Keep a Changelog format.
 - Single-replica Kubernetes reference chart, restricted pod security, persistent PVC, and disposable-cluster upgrade/rollback CI.
 - Require POSIX parent-directory fsync before retention deletion commits.
 - Minimal API image, enforced critical/fixable-high image vulnerability policy, source and image SBOMs, and digest-verified promotion of the scanned image.
+- Concurrent HTTP workload, forced container restart verification and operational runbook.
+- Refuse existing release/image versions before promotion; derive image smoke-test version from package metadata.
 
 ### Changed
 
