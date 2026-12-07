@@ -8,8 +8,9 @@ exposes core routes for agent inference.
 """
 
 import os
+import sqlite3
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException, status
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
@@ -18,6 +19,7 @@ from agent.autonomy.runtime import AutonomousRuntime
 from agent.autonomy.store import RunNotFoundError
 from agent.version import get_version
 from api.monitoring import setup_monitoring
+from api.security import require_operator, require_run_access
 
 APP_VERSION = get_version()
 
@@ -60,8 +62,18 @@ async def health():
     return {"status": "healthy", "version": APP_VERSION}
 
 
-@app.post("/predict", tags=["Agent"])
-async def predict(payload: PredictRequest):
+@app.get("/ready", tags=["Operations"])
+def readiness():
+    """Report checkpoint readability separately from liveness."""
+    try:
+        runtime.store.check_readable()
+    except sqlite3.Error as exc:
+        raise HTTPException(status_code=503, detail="Checkpoint store unavailable") from exc
+    return {"status": "ready", "version": APP_VERSION}
+
+
+@app.post("/predict", tags=["Agent"], dependencies=[Depends(require_run_access)])
+def predict(payload: PredictRequest):
     """Backward-compatible synchronous endpoint."""
     run = runtime.submit(payload.prompt)
     completed = runtime.run(run.id)
@@ -70,8 +82,11 @@ async def predict(payload: PredictRequest):
     return {"run_id": run.id, "status": completed.status, "result": completed.final_output}
 
 
-@app.post("/runs", response_model=AgentRun, status_code=status.HTTP_202_ACCEPTED, tags=["Agent"])
-async def create_run(payload: RunRequest, background_tasks: BackgroundTasks) -> AgentRun:
+@app.post(
+    "/runs", response_model=AgentRun, status_code=status.HTTP_202_ACCEPTED,
+    tags=["Agent"], dependencies=[Depends(require_run_access)],
+)
+def create_run(payload: RunRequest, background_tasks: BackgroundTasks) -> AgentRun:
     """Create a durable autonomous run and execute it outside the request lifecycle."""
     run = runtime.submit(
         payload.objective,
@@ -82,16 +97,34 @@ async def create_run(payload: RunRequest, background_tasks: BackgroundTasks) -> 
     return run
 
 
-@app.get("/runs/{run_id}", response_model=AgentRun, tags=["Agent"])
-async def get_run(run_id: str) -> AgentRun:
+@app.get(
+    "/runs/{run_id}", response_model=AgentRun, tags=["Agent"],
+    dependencies=[Depends(require_run_access)],
+)
+def get_run(run_id: str) -> AgentRun:
     try:
         return runtime.store.get(run_id)
     except RunNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Run not found") from exc
 
 
-@app.post("/runs/{run_id}/approvals/{task_id}", response_model=AgentRun, tags=["Agent"])
-async def decide_approval(
+@app.post(
+    "/runs/{run_id}/resume", response_model=AgentRun, tags=["Agent"],
+    dependencies=[Depends(require_operator)],
+)
+def resume_run(run_id: str) -> AgentRun:
+    """Execute a pending run or reconcile an interrupted checkpoint without replay."""
+    try:
+        return runtime.run(run_id)
+    except RunNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Run not found") from exc
+
+
+@app.post(
+    "/runs/{run_id}/approvals/{task_id}", response_model=AgentRun, tags=["Agent"],
+    dependencies=[Depends(require_operator)],
+)
+def decide_approval(
     run_id: str,
     task_id: str,
     payload: ApprovalDecision,

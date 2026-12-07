@@ -34,8 +34,9 @@ class AutonomousRuntime:
         self.registry = registry or self._default_registry()
         self.store = store or SQLiteRunStore()
         self.event_sink = event_sink or build_event_sink_from_env()
-        self._run_locks: dict[str, threading.Lock] = {}
-        self._run_locks_guard = threading.Lock()
+        # Fixed stripes bound lock memory even for arbitrary/nonexistent run IDs.
+        # Collisions serialize unrelated runs; this is not a distributed lease.
+        self._run_locks = tuple(threading.Lock() for _ in range(64))
 
     @staticmethod
     def _default_registry() -> ToolRegistry:
@@ -115,27 +116,29 @@ class AutonomousRuntime:
         return run
 
     def _lock_for_run(self, run_id: str) -> threading.Lock:
-        with self._run_locks_guard:
-            return self._run_locks.setdefault(run_id, threading.Lock())
-
-    def _discard_terminal_lock(self, run: AgentRun) -> None:
-        if run.status not in (RunStatus.COMPLETED, RunStatus.FAILED):
-            return
-        with self._run_locks_guard:
-            self._run_locks.pop(run.id, None)
+        return self._run_locks[hash(run_id) % len(self._run_locks)]
 
     def run(self, run_id: str) -> AgentRun:
-        """Execute one durable run at most once per runtime process."""
+        """Execute or reconcile a durable run under a single-process lock."""
 
-        lock = self._lock_for_run(run_id)
-        with lock:
-            run = self._run_locked(run_id)
-            self._discard_terminal_lock(run)
-            return run
+        with self._lock_for_run(run_id):
+            return self._run_locked(run_id)
 
     def _run_locked(self, run_id: str) -> AgentRun:
         run = self.store.get(run_id)
-        if run.status in (RunStatus.COMPLETED, RunStatus.FAILED):
+        if run.status in (RunStatus.COMPLETED, RunStatus.FAILED, RunStatus.WAITING_APPROVAL):
+            return run
+        if run.status == RunStatus.RUNNING:
+            # A surviving running checkpoint has an uncertain execution outcome.
+            # Never replay it automatically, even for a legacy checkpoint.
+            if run.current_task < len(run.plan):
+                task = run.plan[run.current_task]
+                if task.status == TaskStatus.RUNNING:
+                    task.status = TaskStatus.FAILED
+            run.status = RunStatus.FAILED
+            run.error = "Interrupted run; reconcile external effects before submitting a new run"
+            self.store.save(run)
+            self._emit(EventType.RUN_FAILED, run)
             return run
 
         is_resume = any(item.approved is True for item in run.approvals)
@@ -183,11 +186,13 @@ class AutonomousRuntime:
             task.attempts += 1
             run.iterations += 1
             run.tool_calls += 1
-            self._emit(EventType.TASK_STARTED, run, task=task, risk=spec.risk)
             if task.tool == "synthesize":
                 task.arguments["observations"] = [
                     item.output for item in run.observations if item.success
                 ]
+            # Persist the consumed budget and intent before invoking any handler.
+            self.store.save(run)
+            self._emit(EventType.TASK_STARTED, run, task=task, risk=spec.risk)
             observation = self.registry.execute(task)
             run.observations.append(observation)
 
@@ -202,7 +207,7 @@ class AutonomousRuntime:
                     risk=spec.risk,
                     duration_ms=observation.duration_ms,
                 )
-            elif task.attempts < task.max_attempts:
+            elif spec.risk == RiskLevel.READ_ONLY and task.attempts < task.max_attempts:
                 task.status = TaskStatus.PENDING
                 run.plan = self.planner.replan(run, task)
                 self.store.save(run)
@@ -238,11 +243,8 @@ class AutonomousRuntime:
     def approve(self, run_id: str, task_id: str, approved: bool) -> AgentRun:
         """Persist a decision without racing execution of the same run."""
 
-        lock = self._lock_for_run(run_id)
-        with lock:
-            run = self._approve_locked(run_id, task_id, approved)
-            self._discard_terminal_lock(run)
-            return run
+        with self._lock_for_run(run_id):
+            return self._approve_locked(run_id, task_id, approved)
 
     def _approve_locked(self, run_id: str, task_id: str, approved: bool) -> AgentRun:
         run = self.store.get(run_id)
@@ -251,8 +253,14 @@ class AutonomousRuntime:
         request = next((item for item in run.approvals if item.task_id == task_id), None)
         if request is None:
             raise KeyError(f"No approval request for task {task_id}")
+        if (
+            run.current_task >= len(run.plan)
+            or run.plan[run.current_task].id != task_id
+            or request.approved is not None
+        ):
+            raise ValueError("Approval is not for the current pending task")
         request.approved = approved
-        task = next((item for item in run.plan if item.id == task_id), None)
+        task = run.plan[run.current_task]
         if not approved:
             run.status = RunStatus.FAILED
             run.error = f"Approval denied for {request.tool}"

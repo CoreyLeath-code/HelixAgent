@@ -9,13 +9,15 @@ Provides Prometheus metrics and OpenTelemetry tracing integration.
 import os
 import time
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from opentelemetry import trace
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor, ConsoleSpanExporter
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from starlette.responses import Response
+
+from api.security import require_run_access
 
 # -----------------------------
 # Prometheus Metrics
@@ -44,7 +46,7 @@ def setup_monitoring(app: FastAPI):
     """Attach monitoring endpoints and tracing to FastAPI"""
 
     # Prometheus /metrics endpoint
-    @app.get("/metrics")
+    @app.get("/metrics", dependencies=[Depends(require_run_access)])
     async def metrics():
         return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 

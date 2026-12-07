@@ -31,6 +31,11 @@ class SQLiteRunStore:
         )
         self._connection.commit()
 
+    def check_readable(self) -> None:
+        """Check that the checkpoint table is reachable; not a write or disk-capacity probe."""
+        with self._lock:
+            self._connection.execute("SELECT id FROM agent_runs LIMIT 1").fetchone()
+
     def close(self) -> None:
         """Release the database handle deterministically."""
         with self._lock:

@@ -10,6 +10,27 @@ The project follows Semantic Versioning and the Keep a Changelog format.
 
 ### Changed
 
+## [1.2.0] - 2026-12-07
+
+### Added
+
+- Opt-in protected API mode with separate client and operator bearer credential digests.
+- Checkpoint readability endpoint and operator reconciliation endpoint for pending or interrupted runs.
+- Regression tests for durable dispatch intent, interrupted execution, approval boundaries and readiness failures.
+
+### Changed
+
+- Persist task dispatch intent and consumed budget before invoking tools.
+- Fail closed on interrupted runs and never automatically retry write or destructive tools.
+- Use bounded single-process lock stripes and synchronous FastAPI handlers for blocking work.
+- Align package and chart application versions; ensure release C++ smoke test consumes stdin.
+
+### Limitations
+
+- Single-process SQLite only; no distributed scheduler, per-user isolation or exactly-once external effects.
+- A timed-out handler may continue running. Review uncertain external effects before submitting another run.
+- Release evidence and security reports must be verified before publication.
+
 ## [1.1.0] - 2026-08-18
 
 ### Added
@@ -43,6 +64,8 @@ The project follows Semantic Versioning and the Keep a Changelog format.
 - FastAPI service.
 - Initial Docker and test infrastructure.
 
-[Unreleased]: https://github.com/CoreyLeath-code/HelixAgent/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/CoreyLeath-code/HelixAgent/compare/v1.2.0...HEAD
 [1.1.0]: https://github.com/CoreyLeath-code/HelixAgent/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/CoreyLeath-code/HelixAgent/releases/tag/v1.0.0
+
+[1.2.0]: https://github.com/CoreyLeath-code/HelixAgent/compare/v1.1.1...v1.2.0
