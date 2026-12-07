@@ -7,34 +7,50 @@ Main API entrypoint. Mounts monitoring (Prometheus + OpenTelemetry) and
 exposes core routes for agent inference.
 """
 
+import asyncio
 import os
 import sqlite3
+from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, Header, HTTPException, status
 from starlette.background import BackgroundTask
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from agent.autonomy.models import AgentRun
 from agent.autonomy.runtime import AutonomousRuntime
-from agent.autonomy.store import RunNotFoundError
+from agent.autonomy.store import IdempotencyConflict, RunNotFoundError
 from agent.version import get_version
 from api.admission import Admission, BodyLimitMiddleware
+from api.dispatch import DispatchWorker
 from api.monitoring import setup_monitoring
 from api.security import require_operator, require_run_access
 
 APP_VERSION = get_version()
+admission = Admission()
+runtime = AutonomousRuntime()
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    worker = DispatchWorker(runtime, admission)
+    worker.start()
+    try:
+        yield
+    finally:
+        await asyncio.to_thread(worker.stop)
+
 
 app = FastAPI(
     title="HelixAgent API",
     description="Modular AI agent framework for automation, reasoning, and decision-making.",
     version=APP_VERSION,
+    lifespan=lifespan,
 )
 
 # Attach Prometheus metrics + OpenTelemetry tracing
 setup_monitoring(app)
 app.add_middleware(BodyLimitMiddleware)
-admission = Admission()
 
 
 class PredictRequest(BaseModel):
@@ -49,9 +65,6 @@ class RunRequest(BaseModel):
 
 class ApprovalDecision(BaseModel):
     approved: bool
-
-
-runtime = AutonomousRuntime()
 
 
 class AdmittedResponse(JSONResponse):
@@ -120,16 +133,26 @@ def predict(payload: PredictRequest):
     "/runs", response_model=AgentRun, status_code=status.HTTP_202_ACCEPTED,
     tags=["Agent"], dependencies=[Depends(require_run_access)],
 )
-def create_run(payload: RunRequest) -> JSONResponse:
-    """Admit, persist and execute a run within bounded service capacity."""
-    return _schedule(
-        lambda: runtime.submit(
-            payload.objective,
-            max_iterations=payload.max_iterations,
-            tool_budget=payload.tool_budget,
-        ),
-        status.HTTP_202_ACCEPTED,
-    )
+def create_run(
+    payload: RunRequest,
+    idempotency_key: str | None = Header(
+        default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z0-9._:-]+$",
+    ),
+) -> JSONResponse:
+    """Accept a durable dispatch; duplicate keys reuse the same checkpoint."""
+    try:
+        return _schedule(
+            lambda: runtime.submit(
+                payload.objective,
+                max_iterations=payload.max_iterations,
+                tool_budget=payload.tool_budget,
+                enqueue=True,
+                idempotency_key=idempotency_key,
+            ),
+            status.HTTP_202_ACCEPTED,
+        )
+    except IdempotencyConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @app.get(
@@ -167,7 +190,7 @@ def decide_approval(
 ) -> JSONResponse:
     try:
         return _schedule(
-            lambda: runtime.approve(run_id, task_id, payload.approved),
+            lambda: runtime.approve(run_id, task_id, payload.approved, enqueue=True),
             execute=payload.approved,
         )
     except (RunNotFoundError, KeyError) as exc:

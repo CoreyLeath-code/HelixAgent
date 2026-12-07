@@ -18,6 +18,7 @@ The project follows Semantic Versioning and the Keep a Changelog format.
 - Checkpoint readability endpoint and operator reconciliation endpoint for pending or interrupted runs.
 - Regression tests for durable dispatch intent, interrupted execution, approval boundaries and readiness failures.
 - Bounded API admission, tool executor capacity, request-body and JSON output limits with overload regression tests.
+- Transactional SQLite dispatch and idempotent API submissions; versioned database migration and restart recovery tests.
 
 ### Changed
 
