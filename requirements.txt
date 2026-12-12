@@ -12,7 +12,7 @@ loguru==0.8.0
 # --- API ---
 fastapi==0.162.5
 uvicorn[standard]==0.54.0
-starlette==1.7.0
+starlette==1.10.0
 
 # --- Streamlit demo ---
 streamlit==1.65.0
