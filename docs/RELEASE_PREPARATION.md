@@ -58,9 +58,34 @@ findings remain in the full report; no claim of complete remediation.
 
 The candidate-specific JSON baseline records exact OS class/type, CVE, package
 and installed version, with counts. A fresh scan must pass the original
-critical/fixable-high gate and contain no new/changed unresolved high finding.
-A removed finding is allowed. A new version requires its own reviewed baseline.
+critical/fixable-high gate and contain no new/changed unresolved high finding
+without a reviewed, image-specific component-absence check. A removed finding is allowed. A new version requires its own reviewed baseline.
 This is a technical ceiling, not maintainer risk acceptance.
+
+### 2026-12-16: conditional source-package findings (PR #145)
+
+The [candidate scan job](https://github.com/CoreyLeath-code/HelixAgent/actions/runs/49926572242/job/153879566480)
+reported 49 unresolved HIGH findings, up from 47, and zero blocked critical or
+fixable-high findings. The two additional exact identities are:
+
+| Scanner finding | Vendor scope | Required candidate-image check |
+| --- | --- | --- |
+| CVE-2026-119586, libsqlite3-0 3.46.1-7+deb13u2 | [SQLite upstream](https://www.sqlite.org/cves.html) identifies the affected feature as shell recovery, not the core library; [Debian splits the shell into sqlite3](https://packages.debian.org/trixie/amd64/sqlite3/filelist). | No sqlite3 package or executable in the final runtime. Python's SQLite library remains installed for checkpoints. |
+| CVE-2026-91094, dpkg 1.22.22 | [Debian advisory](https://security-tracker.debian.org/tracker/CVE-2026-91094) describes source package unpacking; [dpkg-source](https://packages.debian.org/trixie/all/dpkg-dev/filelist) and [development Perl modules](https://packages.debian.org/trixie/libdpkg-perl) are separately packaged. | No dpkg-dev/libdpkg-perl package, dpkg-source executable or quilt Perl module in the final runtime. |
+
+Debian stable does not provide a fixed version for these source packages as of
+this review. We do not claim an upstream patch or absence of all SQLite/dpkg
+vulnerabilities, and the complete Trivy scan remains unfiltered. The original
+47-entry baseline remains unchanged. Two separate exact-identity conditional
+reviews apply only if the release workflow verifies absence of the affected
+components in the actual scanned image and produces image-ID-matched evidence.
+Missing evidence, a different package/version, an additional duplicate, or a
+reintroduced vulnerable component cannot satisfy the conditional review.
+The existing critical/fixable-high gate remains mandatory, even for these CVEs.
+
+Evidence is uploaded with the original scan and policy results. This does not
+authorize a release or substitute for maintainer risk acceptance of the
+remaining findings.
 
 ## Release checklist
 

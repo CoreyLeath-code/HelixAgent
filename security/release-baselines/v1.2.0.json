@@ -333,5 +333,29 @@
       "package": "perl-base",
       "installed_version": "5.40.1-6+deb13u1"
     }
+  ],
+  "component_absence_reviews": [
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-119586",
+      "package": "libsqlite3-0",
+      "installed_version": "3.46.1-7+deb13u2",
+      "absence_check": "sqlite-cli",
+      "advisory": "https://www.sqlite.org/cves.html",
+      "rationale": "Upstream identifies the affected code as the SQLite shell recovery feature, not the core library.",
+      "source_artifact": 17056788767
+    },
+    {
+      "class": "os-pkgs",
+      "type": "debian",
+      "id": "CVE-2026-91094",
+      "package": "dpkg",
+      "installed_version": "1.22.22",
+      "absence_check": "dpkg-source",
+      "advisory": "https://security-tracker.debian.org/tracker/CVE-2026-91094",
+      "rationale": "Affected code handles quilt source packages in dpkg-source and its development Perl modules.",
+      "source_artifact": 17056788767
+    }
   ]
 }
