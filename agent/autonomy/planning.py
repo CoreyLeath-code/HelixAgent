@@ -23,6 +23,20 @@ class RuleBasedPlanner:
 
     def create_plan(self, goal: GoalSpec) -> list[Task]:
         objective = goal.objective
+        if goal.rag is not None:
+            return [
+                Task(
+                    objective="Retrieve relevant run-local knowledge",
+                    tool="rag_retrieve",
+                    arguments={"query": objective},
+                    expected_output="Ranked source chunks with stable citations",
+                ),
+                Task(
+                    objective="Generate a citation-grounded evidence answer",
+                    tool="rag_synthesize",
+                    expected_output="Cited extracts or an explicit insufficiency result",
+                ),
+            ]
         lower = objective.lower()
         tasks: list[Task] = []
         if "search" in lower or "research" in lower or "web" in lower:
