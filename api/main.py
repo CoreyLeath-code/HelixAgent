@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 
 from agent.autonomy.models import AgentRun, RunStatus
 from agent.autonomy.runtime import AutonomousRuntime
+from agent.autonomy.rag_models import RagConfig
 from agent.autonomy.store import (
     BacklogFull, IdempotencyConflict, IdempotencyRetired, RunNotFoundError,
 )
@@ -60,6 +61,7 @@ class PredictRequest(BaseModel):
 
 
 class RunRequest(BaseModel):
+    rag: RagConfig | None = None
     objective: str = Field(min_length=1, max_length=4_000)
     max_iterations: int = Field(default=12, ge=1, le=100)
     tool_budget: int = Field(default=10, ge=1, le=100)
@@ -173,6 +175,7 @@ def create_run(
                 enqueue=True,
                 idempotency_key=principal.namespace(idempotency_key),
                 owner=principal.owner,
+                rag=payload.rag,
             ),
             status.HTTP_202_ACCEPTED,
         )

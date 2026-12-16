@@ -8,7 +8,12 @@ The project follows Semantic Versioning and the Keep a Changelog format.
 
 ### Added
 
+- Opt-in agentic RAG with validated run-local documents, bounded adaptive lexical retrieval, cited extracts, abstention and an optional trusted generation adapter.
+- RAG API/Python usage examples, architecture and provenance, isolation and resource-bound tests.
+
 ### Changed
+
+- Require image-specific component-absence evidence for two reviewed Debian source-package findings; preserve the full vulnerability scan and critical/fixable-high release gates.
 
 ## [1.2.0] - 2026-12-07
 

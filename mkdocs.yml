@@ -19,7 +19,8 @@ nav:
       - Installation: usage/installation.md
       - Running the Agent: usage/running.md
   - API Reference: api.md
-  - System Design: system_design.md
+  - System Design: architecture.md
+  - Agentic RAG: AGENTIC_RAG.md
   - Observability: observability.md
   - Roadmap: roadmap.md
   - Contributing: contributing.md

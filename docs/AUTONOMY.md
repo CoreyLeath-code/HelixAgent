@@ -12,8 +12,9 @@ requests, budgets, and a terminal status.
 4. Write or destructive tools pause for explicit approval.
 5. Tool output becomes a persisted observation.
 6. Read-only tools may retry within the task policy; side-effecting tools fail without automatic retry.
-7. The runtime checkpoints dispatch intent before execution; pending runs can resume, while interrupted running checkpoints fail closed.
-8. Successful observations are synthesized into the final result.
+7. For RAG runs, successful retrieval is critiqued for lexical coverage and can insert a bounded focused retrieval before synthesis.
+8. The runtime checkpoints dispatch intent before execution; pending runs can resume, while interrupted running checkpoints fail closed.
+9. Successful observations are synthesized into the final result.
 
 The default planner is deterministic so local development and tests do not require model
 credentials. A model-backed planner can implement the `Planner` protocol and return the same
@@ -50,6 +51,8 @@ Content-Type: application/json
 ```
 
 `POST /predict` remains available as a synchronous compatibility endpoint.
+
+For opt-in run-local documents, see [Agentic RAG](AGENTIC_RAG.md) for configuration, iterative retrieval and citation semantics.
 
 ## Safety invariants
 

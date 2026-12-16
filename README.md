@@ -7,7 +7,7 @@
 <!-- portfolio-lifecycle-badges:end -->
 
 <p align="center">
-  <strong>Durable autonomous-agent runtime in Python: a bounded plan/execute/observe/replan loop with governed tools, approval gates, and SQLite checkpoints for resumable runs. FastAPI service with Prometheus + OpenTelemetry, optional Amazon Data Firehose + S3 lifecycle-event export, NumPy/BLAS vector operations, optional C++ ctypes interop, pure-Python fallback, and reproducible benchmarks.</strong>
+  <strong>Durable autonomous-agent runtime in Python: a bounded plan/execute/observe/replan loop with governed tools, approval gates, and SQLite checkpoints for resumable runs. Agentic RAG with adaptive retrieval and cited evidence synthesis. FastAPI service with Prometheus + OpenTelemetry, optional Amazon Data Firehose + S3 lifecycle-event export, NumPy/BLAS vector operations, optional C++ ctypes interop, pure-Python fallback, and reproducible benchmarks.</strong>
 </p>
 
 <p align="center">
@@ -33,7 +33,7 @@
   <a href="https://helixagent-mzekflcbhda4zdchpyhjum.streamlit.app/"><img src="https://img.shields.io/badge/Live%20demo-Streamlit-FF4B4B?logo=streamlit&logoColor=white" alt="Live Streamlit demo"></a>
 </p>
 
-HelixAgent is a durable Python agent runtime built around a bounded plan/execute/observe/replan loop with governed tools, approval gates, and SQLite checkpoints. Its included planner is deterministic and rule-based; the planner protocol is extensible, but no model provider is implemented. NumPy is the default cosine-similarity backend. The optional C++ ctypes binding is an FFI demonstration, not a performance claim; a scale-stable Python implementation is retained only for NumPy-unavailable environments.
+HelixAgent is a durable Python agent runtime built around a bounded plan/execute/observe/replan loop with governed tools, approval gates, and SQLite checkpoints. Its included planner is deterministic and rule-based, with opt-in agentic RAG for run-local documents, adaptive query refinement, and citation-grounded answers. An optional generation adapter can provide model-backed synthesis; no hosted model provider is bundled. NumPy is the default cosine-similarity backend. The optional C++ ctypes binding is an FFI demonstration, not a performance claim; a scale-stable Python implementation is retained only for NumPy-unavailable environments.
 
 The runtime can also mirror **allowlisted lifecycle metadata** to Amazon Data Firehose for buffered delivery into a private Amazon S3 event lake. This export is disabled by default and is deliberately separate from SQLite: SQLite remains the source of truth for resumability, while Firehose/S3 is an optional audit and analytics mirror.
 
@@ -61,16 +61,18 @@ operational objectives and explicit performance boundaries. See [v1.2.0 release 
 | Engineering claim | Where to verify it |
 |---|---|
 | Resumable bounded execution | [Runtime architecture](#runtime-architecture), [`tests/test_autonomous_runtime.py`](tests/test_autonomous_runtime.py) |
+| Agentic RAG and source provenance | [RAG architecture and usage](docs/AGENTIC_RAG.md), [`tests/test_agentic_rag.py`](tests/test_agentic_rag.py) |
 | Tool gating and runtime invariants | [System design flow](#system-design-flow), [`tests/test_runtime_invariants.py`](tests/test_runtime_invariants.py) |
 | API behavior | [`tests/test_api.py`](tests/test_api.py) and [test workflows](#test-and-container-workflows) |
 | Vector backend selection | [Vector benchmark](#vector-operations-benchmark) and [`tests/test_vector_backends.py`](tests/test_vector_backends.py) |
 | Reproducible measurements | [Research metrics](#research-metrics-and-benchmarks), not production latency guarantees |
 
-**Evidence boundary:** the included planner is deterministic; optional integrations should not be confused with an implemented model-provider-backed agent.
+**Evidence boundary:** the included planner, retriever and default RAG synthesizer are deterministic; the optional generator protocol is an extension point, not a bundled or evaluated model provider.
 
 ## Features
 
 - **Bounded autonomous execution:** A typed plan/execute/observe/replan loop enforces iteration and tool-call budgets.
+- **Agentic RAG:** Run-scoped knowledge, BM25-style lexical retrieval, adaptive coverage-based query refinement, source citations, explicit insufficient-evidence responses, and optional injected generation.
 - **Deterministic planning and vector backends:** The typed planner protocol uses a rule-based default; NumPy/BLAS is the default vector path, while the opt-in `ctypes` binding demonstrates C++ interop.
 - **Resilient fallbacks:** The pure-Python vector implementation is used only if the declared NumPy dependency is unavailable.
 - **FastAPI service:** `/`, `/health`, `/predict`, durable run, and approval endpoints with generated OpenAPI documentation.
@@ -94,6 +96,9 @@ flowchart LR
     approval -- "approved" --> tool["Tool execution"]
     approval -- "denied" --> failed["Fail closed and persist result"]
     gate -- "no" --> tool
+    tool --> rag["RAG retrieval and cited synthesis"]
+    rag --> evidence["Run-local documents and observations"]
+    rag -. "coverage gap: refined retrieval" .-> runtime
     runtime --> store["SQLite run checkpoints"]
     runtime -. "allowlisted lifecycle metadata" .-> sink["Optional event sink"]
     sink -. "HELIXAGENT_EVENT_SINK=firehose" .-> firehose["Amazon Data Firehose"]
@@ -101,7 +106,7 @@ flowchart LR
     api -. "metrics and traces" .-> observability["Prometheus and OpenTelemetry"]
 ```
 
-Every state transition is owned by the runtime and persisted through the checkpoint store. The optional event sink observes those transitions without replacing checkpoint durability. The included planner is deterministic and rule-based; a planner protocol exists for extension, but the repository does not ship a model provider or a distributed scheduler.
+Every state transition is owned by the runtime and persisted through the checkpoint store. The optional event sink observes those transitions without replacing checkpoint durability. The included planner is deterministic and rule-based; a planner protocol exists for extension, but the repository does not ship a hosted model provider or a distributed scheduler.
 
 ## Runtime architecture
 
@@ -113,6 +118,12 @@ flowchart TB
     observe --> replan{"Terminal state or budget exhausted?"}
     replan -- "no" --> plan
     replan -- "yes" --> result["Persisted terminal result"]
+
+    execute --> retrieval["Rank run-local document chunks"]
+    retrieval --> coverage{"Uncovered query terms?"}
+    coverage -- "budget remains" --> plan
+    coverage -- "stop" --> synthesis["Cited synthesis or abstention"]
+    synthesis --> result
 
     execute --> vector["Cosine-similarity dispatch"]
     vector --> numpy["NumPy / BLAS default"]
@@ -128,10 +139,52 @@ The runtime separates policy from mechanism: planners propose typed tasks, the r
 | Safety | Pause write/destructive tools for explicit approval | Safer default with additional operator latency |
 | Runaway control | Bound iterations, tool calls, retries, and tool duration | Predictable cost; a valid long task may exhaust its budget |
 | Planner extensibility | Typed `Planner` protocol with rule-based default | Credential-free execution; no model provider is implemented |
+| Agentic RAG | Bounded lexical retrieval, iterative evidence critique and cited synthesis | Offline and inspectable; lexical coverage is not semantic validation |
 | Event export | Optional bounded Firehose queue, disabled by default | Cloud telemetry can drop or duplicate records without affecting run correctness |
 | Vector interop and fallback | NumPy/BLAS default, optional C++ ctypes binding, Python degradation path | Portable behavior; C++ demonstrates FFI and is not claimed to beat BLAS |
 
 Runtime invariants are covered by tests: terminal states are persisted, denied tools are never executed, budget exhaustion fails closed, retries are bounded, and timeout responses do not wait for a slow handler. The database location is configurable with `HELIXAGENT_RUN_DB`; the container uses the writable non-root path `/app/data/helixagent_runs.db`.
+
+## Agentic RAG — retrieval, critique, refinement and grounded answers
+
+Enable RAG by supplying a `rag` object when creating a durable run. The default planner
+selects the local knowledge tools, retrieves ranked chunks, evaluates uncovered query terms,
+and inserts focused retrieval steps only when the run has budget. It then generates
+cited source extracts or explicitly abstains if nothing relevant is found.
+
+```bash
+curl -X POST http://localhost:8000/runs \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "objective": "Backups and restore",
+    "rag": {
+      "documents": [
+        {"id": "backups", "text": "Backups run nightly."},
+        {"id": "restore", "text": "Restore uses snapshots."}
+      ],
+      "top_k": 1,
+      "max_rounds": 3
+    },
+    "tool_budget": 6,
+    "max_iterations": 6
+  }'
+```
+
+After starting the API, submit the request and poll `GET /runs/{run_id}` using
+the returned ID. Inspect `final_output` and the `rag_synthesize` observation
+for citation IDs, evidence status, uncovered terms and retrieval round count.
+Each citation refers to precise character offsets in a submitted document, and
+each adaptive retrieval step is checkpointed.
+
+- **Default:** deterministic extractive synthesis, no credentials or external vector store.
+- **Extension:** inject a trusted `RagGenerator` for model-backed synthesis; generated citation IDs
+  are validated against retrieved evidence, but factual entailment is not verified.
+- **Boundaries:** request-local corpus, 24,000 source bytes, up to 12 documents, up to 3 hits per
+  retrieval and 4 successful retrieval rounds. Existing API authentication, body limits, timeouts,
+  tool budgets and SQLite persistence apply. The legacy `/predict` endpoint is unchanged.
+
+See [Agentic RAG architecture, API, Python adapter and evidence tests](docs/AGENTIC_RAG.md)
+for the complete contract. Run `python -m pytest tests/test_agentic_rag.py -v` to verify it.
 
 ## AWS agent event lake — Amazon Data Firehose + S3
 
@@ -338,7 +391,7 @@ python -m benchmarks.vector_ops --sizes 128 1024 10000 --warmup 10 --repetitions
 
 ### Is HelixAgent a model-backed agent?
 
-No. The shipped planner is a deterministic, rule-based implementation. The typed planner protocol is an extension point, not evidence that a model provider is included or evaluated.
+The shipped planner and default RAG synthesizer are deterministic. The RAG generator and planner protocols support trusted model-backed extensions, but no hosted model provider is bundled or evaluated.
 
 ### What makes a run durable?
 
@@ -373,6 +426,8 @@ Run the reproducibility commands above, inspect the workflow artifacts, and—af
 ```text
 api/                    FastAPI application and monitoring
 agent/                  Autonomous runtime, planner/tool contracts, and optional C++
+agent/autonomy/rag.py   Adaptive retrieval, lexical evidence critique and cited synthesis
+agent/autonomy/rag_models.py  Run-scoped knowledge and generator contracts
 agent/telemetry/        Redacted lifecycle-event schema and optional Firehose producer
 infra/aws-event-lake/   Isolated Terraform for Firehose, S3, CloudWatch, and IAM
 docs/                   Engineering, deployment, and AWS event-lake notes

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -19,7 +20,39 @@ def identity(row):
     return values
 
 
-def compare(report, baseline, version):
+def conditional_reviews(report, baseline, evidence):
+    """Allow only reviewed identities with fresh, image-specific absence evidence."""
+    reviews = baseline.get("component_absence_reviews", [])
+    if not isinstance(reviews, list):
+        raise ValueError("Invalid component absence reviews")
+    if not reviews:
+        return Counter()
+    if evidence is None:
+        return Counter()
+    image_id = evidence.get("image_id")
+    checks = evidence.get("component_absent")
+    if (
+        evidence.get("schema") != 1
+        or not isinstance(image_id, str)
+        or not re.fullmatch(r"sha256:[0-9a-f]{64}", image_id)
+        or report.get("Metadata", {}).get("ImageID") != image_id
+        or not isinstance(checks, dict)
+        or set(checks) != {"sqlite-cli", "dpkg-source"}
+        or not all(isinstance(value, bool) for value in checks.values())
+    ):
+        raise ValueError("Invalid or mismatched component absence evidence")
+    reviewed = Counter()
+    for row in reviews:
+        key = identity(row)
+        check = row.get("absence_check")
+        if check not in checks:
+            raise ValueError("Unknown component absence check")
+        if checks[check] is True:
+            reviewed[key] += 1
+    return reviewed
+
+
+def compare(report, baseline, version, evidence=None):
     if baseline.get("schema") != 1 or baseline.get("version") != version:
         raise ValueError("Baseline schema/version mismatch")
     findings = baseline.get("findings")
@@ -39,9 +72,17 @@ def compare(report, baseline, version):
                 "id": vuln.get("VulnerabilityID"), "package": vuln.get("PkgName"),
                 "installed_version": vuln.get("InstalledVersion"),
             })] += 1
-    new = actual - allowed
+    reviewed = conditional_reviews(report, baseline, evidence)
+    uncovered = actual - allowed
+    covered_by_absence = uncovered & reviewed
+    new = uncovered - reviewed
     return {"version": version, "baseline_count": sum(allowed.values()),
             "observed_count": sum(actual.values()), "new_or_changed_count": sum(new.values()),
+            "component_absence_review_count": sum(covered_by_absence.values()),
+            "component_absence_reviewed": [
+                {"identity": list(key), "count": count}
+                for key, count in sorted(covered_by_absence.items())
+            ],
             "new_or_changed": [{"identity": list(key), "count": count}
                                for key, count in sorted(new.items())],
             "passed": not new}
@@ -52,12 +93,17 @@ def main():
     parser.add_argument("report", type=Path)
     parser.add_argument("baseline", type=Path)
     parser.add_argument("--version", required=True)
+    parser.add_argument("--component-evidence", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
         report = json.loads(args.report.read_text(encoding="utf-8"))
         baseline = json.loads(args.baseline.read_text(encoding="utf-8"))
-        result = compare(report, baseline, args.version)
+        evidence = (
+            json.loads(args.component_evidence.read_text(encoding="utf-8"))
+            if args.component_evidence is not None else None
+        )
+        result = compare(report, baseline, args.version, evidence)
         args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
         print(json.dumps(result))
         return 0 if result["passed"] else 1

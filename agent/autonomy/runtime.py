@@ -17,6 +17,8 @@ from agent.autonomy.models import (
     utc_now,
 )
 from agent.autonomy.ownership import ExecutionBusy
+from agent.autonomy.rag import refine_query, retrieve, synthesize, unique_hits
+from agent.autonomy.rag_models import RagConfig, RagGenerator
 from agent.autonomy.planning import Planner, RuleBasedPlanner
 from agent.autonomy.store import SQLiteRunStore
 from agent.autonomy.tools import ToolRegistry, ToolSpec
@@ -33,9 +35,12 @@ class AutonomousRuntime:
         registry: ToolRegistry | None = None,
         store: SQLiteRunStore | None = None,
         event_sink: EventSink | None = None,
+        rag_generator: RagGenerator | None = None,
     ) -> None:
         self.planner = planner or RuleBasedPlanner()
-        self.registry = registry or self._default_registry()
+        if registry is not None and rag_generator is not None:
+            raise ValueError("Configure the RAG generator on the custom tool registry instead")
+        self.registry = registry or self._default_registry(rag_generator)
         self.store = store or SQLiteRunStore()
         self.event_sink = event_sink or build_event_sink_from_env()
         # Fixed stripes bound lock memory even for arbitrary/nonexistent run IDs.
@@ -43,7 +48,7 @@ class AutonomousRuntime:
         self._run_locks = tuple(threading.Lock() for _ in range(64))
 
     @staticmethod
-    def _default_registry() -> ToolRegistry:
+    def _default_registry(rag_generator: RagGenerator | None = None) -> ToolRegistry:
         from agent.agent_core import cosine_sim
         from agent.tools.web_search import search_and_summarize
 
@@ -75,6 +80,12 @@ class AutonomousRuntime:
                 + "\n".join(str(item) for item in args.get("observations", [])),
             )
         )
+        registry.register(ToolSpec("rag_retrieve", retrieve, "Retrieve run-local knowledge"))
+        registry.register(ToolSpec(
+            "rag_synthesize",
+            lambda args: synthesize(args, generator=rag_generator),
+            "Generate cited evidence extracts or a validated adapter response",
+        ))
         return registry
 
     def _emit(
@@ -108,10 +119,10 @@ class AutonomousRuntime:
     def submit(
         self, objective: str, *, max_iterations: int = 12, tool_budget: int = 10,
         enqueue: bool = False, idempotency_key: str | None = None,
-        owner: str | None = None,
+        owner: str | None = None, rag: RagConfig | None = None,
     ) -> AgentRun:
         run = AgentRun(
-            goal=GoalSpec(objective=objective),
+            goal=GoalSpec(objective=objective, rag=rag),
             owner=owner,
             max_iterations=max_iterations,
             tool_budget=tool_budget,
@@ -119,8 +130,11 @@ class AutonomousRuntime:
         run.plan = self.planner.create_plan(run.goal)
         fingerprint = None
         if idempotency_key is not None:
+            fingerprint_inputs = [objective, max_iterations, tool_budget]
+            if run.goal.rag is not None:
+                fingerprint_inputs.append(run.goal.rag.model_dump(mode="json"))
             payload = json.dumps(
-                [objective, max_iterations, tool_budget], ensure_ascii=True,
+                fingerprint_inputs, ensure_ascii=True,
                 separators=(",", ":"),
             )
             fingerprint = hashlib.sha256(payload.encode("utf-8")).hexdigest()
@@ -215,12 +229,13 @@ class AutonomousRuntime:
             # Persist the consumed budget and intent before invoking any handler.
             self.store.save(run)
             self._emit(EventType.TASK_STARTED, run, task=task, risk=spec.risk)
-            observation = self.registry.execute(task)
+            observation = self.registry.execute(self._prepare_rag_task(run, task))
             run.observations.append(observation)
 
             if observation.success:
                 task.status = TaskStatus.COMPLETED
                 run.current_task += 1
+                self._refine_rag_plan(run, task)
                 self.store.save(run)
                 self._emit(
                     EventType.TASK_COMPLETED,
@@ -258,9 +273,63 @@ class AutonomousRuntime:
         run.status = RunStatus.COMPLETED
         successful = [str(item.output) for item in run.observations if item.success]
         run.final_output = "\n".join(successful)
+        if run.goal.rag is not None:
+            result = next(
+                (item.output for item in reversed(run.observations)
+                 if item.success and item.tool == "rag_synthesize"), None,
+            )
+            if result is not None:
+                run.final_output = result["answer"]
         self.store.save(run)
         self._emit(EventType.RUN_COMPLETED, run)
         return run
+
+    @staticmethod
+    def _rag_retrievals(run: AgentRun) -> list[dict]:
+        return [
+            item.output for item in run.observations
+            if item.success and item.tool == "rag_retrieve"
+        ]
+
+    def _prepare_rag_task(self, run: AgentRun, task: Task) -> Task:
+        """Hydrate only the execution copy; keep one corpus snapshot in the goal."""
+        config = run.goal.rag
+        if config is None or task.tool not in {"rag_retrieve", "rag_synthesize"}:
+            return task
+        retrievals = self._rag_retrievals(run)
+        args = dict(task.arguments)
+        if task.tool == "rag_retrieve":
+            args.update(
+                config=config.model_dump(mode="json"),
+                exclude=[hit["citation"] for hit in unique_hits(retrievals)],
+            )
+        else:
+            args.update(goal=run.goal.objective, retrievals=retrievals)
+        return task.model_copy(update={"arguments": args})
+
+    def _refine_rag_plan(self, run: AgentRun, completed: Task) -> None:
+        """Critique evidence and insert a bounded read-only follow-up before synthesis."""
+        config = run.goal.rag
+        if (
+            config is None or completed.tool != "rag_retrieve"
+            or run.current_task >= len(run.plan)
+            or run.plan[run.current_task].tool != "rag_synthesize"
+        ):
+            return
+        # Reserve a tool call and iteration for the synthesis step.
+        if min(run.tool_budget - run.tool_calls, run.max_iterations - run.iterations) < 2:
+            return
+        query = refine_query(run.goal.objective, self._rag_retrievals(run), config.max_rounds)
+        if query is not None:
+            run.plan.insert(
+                run.current_task,
+                Task(
+                    objective="Retrieve evidence for uncovered query terms",
+                    tool="rag_retrieve",
+                    arguments={"query": query},
+                    expected_output="Additional cited source chunks",
+                ),
+            )
 
     def approve(
         self, run_id: str, task_id: str, approved: bool, *, enqueue: bool = False,

@@ -9,6 +9,8 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
+from agent.autonomy.rag_models import RagConfig
+
 
 def utc_now() -> datetime:
     return datetime.now(timezone.utc)
@@ -38,6 +40,7 @@ class RiskLevel(str, Enum):
 class GoalSpec(BaseModel):
     objective: str = Field(min_length=1, max_length=4_000)
     success_criteria: list[str] = Field(default_factory=list)
+    rag: RagConfig | None = None
 
 
 class Task(BaseModel):
