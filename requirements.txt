@@ -15,7 +15,7 @@ uvicorn[standard]==0.54.0
 starlette==1.7.0
 
 # --- Streamlit demo ---
-streamlit==1.65.0
+streamlit==1.68.0
 
 # --- Monitoring ---
 prometheus-client==0.26.0
