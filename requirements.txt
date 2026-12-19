@@ -5,7 +5,7 @@
 # --- Core runtime ---
 numpy==2.2.6
 pandas==2.3.3
-scikit-learn==1.7.2
+scikit-learn==1.9.1
 pyyaml==6.0.3
 loguru==0.8.0
 
