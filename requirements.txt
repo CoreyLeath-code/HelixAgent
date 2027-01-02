@@ -27,7 +27,7 @@ opentelemetry-instrumentation-fastapi==0.66b2
 mlflow==3.18.0
 
 # --- Linting / formatting ---
-flake8==7.4.1
+flake8==7.5.0
 black==26.10.1
 isort==9.0.2
 
